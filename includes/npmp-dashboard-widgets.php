@@ -368,7 +368,7 @@ function npmp_count_members_by_tier( $tier ) {
 		// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Dashboard widget query, acceptable performance trade-off.
 		'meta_query'     => array(
 			array(
-				'key'   => '_npmp_membership_level',
+				'key'   => 'npmp_membership_level',
 				'value' => $tier,
 			),
 		),

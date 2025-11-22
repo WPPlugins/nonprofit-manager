@@ -3,7 +3,7 @@ Contributors: eric1985
 Tags: nonprofit, donations, membership, email, events
 Requires at least: 6.0
 Tested up to: 6.7
-Stable tag: 1.1.1
+Stable tag: 1.1.2
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -93,6 +93,9 @@ Free support is available through the WordPress.org support forums. Pro customer
 
 == Changelog ==
 
+= 1.1.2 =
+* Fixed: Dashboard widget member count now displays accurate data using correct meta key
+
 = 1.1.1 =
 * Fixed: Venmo payment button now uses proper deep link protocol with fallback to profile page
 
@@ -127,6 +130,9 @@ Free support is available through the WordPress.org support forums. Pro customer
 * Setup wizard
 
 == Upgrade Notice ==
+
+= 1.1.2 =
+Bug fix for dashboard widget member count. Recommended update.
 
 = 1.1.1 =
 Bug fix for Venmo payment button functionality. Recommended update.

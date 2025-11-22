@@ -85,7 +85,7 @@ function npmp_render_main_plugin_page() {
 				margin-top: 20px;
 			}
 			.npmp-features-card {
-				flex: 0 0 calc(66.666% - 10px);
+				flex: 0 0 auto;
 				background: #fff;
 				border: 1px solid #c3c4c7;
 				box-shadow: 0 1px 1px rgba(0,0,0,.04);
@@ -97,6 +97,49 @@ function npmp_render_main_plugin_page() {
 				border: 1px solid #c3c4c7;
 				box-shadow: 0 1px 1px rgba(0,0,0,.04);
 				padding: 20px;
+			}
+			.npmp-summary-container {
+				display: flex;
+				gap: 20px;
+				margin-top: 20px;
+			}
+			.npmp-summary-card {
+				flex: 1;
+				background: #fff;
+				border: 1px solid #c3c4c7;
+				box-shadow: 0 1px 1px rgba(0,0,0,.04);
+				padding: 20px;
+			}
+			.npmp-summary-card h3 {
+				margin-top: 0;
+				padding-bottom: 10px;
+				border-bottom: 1px solid #c3c4c7;
+			}
+			.npmp-summary-table {
+				width: 100%;
+				border-collapse: collapse;
+				margin-top: 15px;
+			}
+			.npmp-summary-table th,
+			.npmp-summary-table td {
+				padding: 8px;
+				text-align: left;
+				border-bottom: 1px solid #ddd;
+			}
+			.npmp-summary-table th {
+				font-weight: 600;
+				color: #1d2327;
+			}
+			.npmp-summary-table td {
+				color: #50575e;
+			}
+			.npmp-summary-table tr:last-child td,
+			.npmp-summary-table tr:last-child th {
+				border-bottom: none;
+			}
+			.npmp-summary-value {
+				font-weight: 600;
+				color: #2271b1;
 			}
 			.npmp-features-card h2 {
 				margin-top: 0;
@@ -220,7 +263,7 @@ function npmp_render_main_plugin_page() {
 					<?php if ( ! empty( $features['members'] ) ) : ?>
 						<li style="margin-top: 15px;"><strong><?php esc_html_e( 'Membership', 'nonprofit-manager' ); ?></strong></li>
 						<li><a href="admin.php?page=npmp_members"><?php esc_html_e( 'Member List', 'nonprofit-manager' ); ?></a></li>
-						<li><a href="admin.php?page=npmp_membership_forms"><?php esc_html_e( 'Membership Forms', 'nonprofit-manager' ); ?></a></li>
+						<li><a href="admin.php?page=npmp_membership_forms"><?php esc_html_e( 'Membership Settings', 'nonprofit-manager' ); ?></a></li>
 					<?php endif; ?>
 
 					<?php if ( ! empty( $features['newsletters'] ) ) : ?>
@@ -247,6 +290,70 @@ function npmp_render_main_plugin_page() {
 					<?php endif; ?>
 				</ul>
 			</div>
+		</div>
+
+		<!-- Summary Tables -->
+		<div class="npmp-summary-container">
+			<!-- Membership Summary -->
+			<?php if ( ! empty( $features['members'] ) ) : ?>
+				<div class="npmp-summary-card">
+					<h3><?php esc_html_e( 'Membership Summary', 'nonprofit-manager' ); ?></h3>
+					<table class="npmp-summary-table">
+						<?php
+						// Get members by tier
+						$tiers = npmp_get_membership_tiers();
+						if ( ! empty( $tiers ) ) {
+							foreach ( $tiers as $tier ) {
+								$count = npmp_count_members_by_tier( $tier );
+								?>
+								<tr>
+									<th><?php echo esc_html( $tier ); ?></th>
+									<td class="npmp-summary-value"><?php echo esc_html( number_format_i18n( $count ) ); ?></td>
+								</tr>
+								<?php
+							}
+						} else {
+							// No tiers defined, show total members
+							$total_members = npmp_count_total_members();
+							?>
+							<tr>
+								<th><?php esc_html_e( 'Total Members', 'nonprofit-manager' ); ?></th>
+								<td class="npmp-summary-value"><?php echo esc_html( number_format_i18n( $total_members ) ); ?></td>
+							</tr>
+							<?php
+						}
+						?>
+					</table>
+					<p><a href="<?php echo esc_url( admin_url( 'admin.php?page=npmp_members' ) ); ?>" class="button"><?php esc_html_e( 'View All Members', 'nonprofit-manager' ); ?></a></p>
+				</div>
+			<?php endif; ?>
+
+			<!-- Donations Summary -->
+			<?php if ( ! empty( $features['donations'] ) && class_exists( 'NPMP_Donation_Manager' ) ) : ?>
+				<div class="npmp-summary-card">
+					<h3><?php esc_html_e( 'Donations Summary', 'nonprofit-manager' ); ?></h3>
+					<table class="npmp-summary-table">
+						<?php
+						// Year-to-date donations
+						$ytd_total = npmp_get_ytd_donation_total();
+						?>
+						<tr>
+							<th><?php esc_html_e( 'Year-to-Date Donations', 'nonprofit-manager' ); ?></th>
+							<td class="npmp-summary-value"><?php echo esc_html( npmp_crm_format_currency( $ytd_total ) ); ?></td>
+						</tr>
+
+						<?php
+						// Annual recurring donations
+						$recurring_total = npmp_get_annual_recurring_total();
+						?>
+						<tr>
+							<th><?php esc_html_e( 'Annual Recurring Donations', 'nonprofit-manager' ); ?></th>
+							<td class="npmp-summary-value"><?php echo esc_html( npmp_crm_format_currency( $recurring_total ) ); ?></td>
+						</tr>
+					</table>
+					<p><a href="<?php echo esc_url( admin_url( 'admin.php?page=npmp_donations_group' ) ); ?>" class="button"><?php esc_html_e( 'View Donations Dashboard', 'nonprofit-manager' ); ?></a></p>
+				</div>
+			<?php endif; ?>
 		</div>
 
 		<?php if ( ! $is_pro ) : ?>

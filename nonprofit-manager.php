@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Nonprofit Manager
  * Description: Manage memberships, donations, newsletters and events from one plugin.
- * Version: 1.1.2
+ * Version: 1.1.3
  * Author: Eric Rosenberg
  * License: GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -63,6 +63,32 @@ if ( ! empty( $npmp_features['calendar'] ) ) {
 }
 
 /* -------------------------------------------------------------------------
+ * Plugin action links
+ * ---------------------------------------------------------------------- */
+add_filter(
+	'plugin_action_links_' . plugin_basename( __FILE__ ),
+	static function ( $links ) {
+		$custom_links = array();
+
+		// Overview link
+		$custom_links[] = '<a href="' . esc_url( admin_url( 'admin.php?page=npmp_main' ) ) . '">' . esc_html__( 'Overview', 'nonprofit-manager' ) . '</a>';
+
+		// Developer homepage link
+		$custom_links[] = '<a href="https://ericrosenberg.com" target="_blank">' . esc_html__( 'Developer', 'nonprofit-manager' ) . '</a>';
+
+		// Upgrade to Pro link (greyed out if not pro)
+		if ( ! npmp_is_pro() ) {
+			$custom_links[] = '<span style="color: #666;">' . esc_html__( 'Upgrade to Pro', 'nonprofit-manager' ) . ' <em>(' . esc_html__( 'Coming Soon', 'nonprofit-manager' ) . ')</em></span>';
+		}
+
+		// Support link
+		$custom_links[] = '<a href="https://wordpress.org/support/plugin/nonprofit-manager/" target="_blank">' . esc_html__( 'Support', 'nonprofit-manager' ) . '</a>';
+
+		return array_merge( $custom_links, $links );
+	}
+);
+
+/* -------------------------------------------------------------------------
  * Admin-menu scaffold (module menus register their own sub-items)
  * ---------------------------------------------------------------------- */
 add_action(
@@ -99,7 +125,7 @@ add_action(
 			);
 
 			add_submenu_page( 'npmp_membership', 'Member List',       'Member List',       'manage_options', 'npmp_members',            'npmp_render_members_page' );
-			add_submenu_page( 'npmp_membership', 'Membership Forms',  'Membership Forms',  'manage_options', 'npmp_membership_forms',   'npmp_render_membership_forms_page' );
+			add_submenu_page( 'npmp_membership', 'Membership Settings',  'Membership Settings',  'manage_options', 'npmp_membership_forms',   'npmp_render_membership_forms_page' );
 			add_submenu_page( 'npmp_main',       'Email Settings',    'Email Settings',    'manage_options', 'npmp_email_settings',     'npmp_render_email_settings_page' );
 		}
 

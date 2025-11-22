@@ -2,8 +2,8 @@
 Contributors: eric1985
 Tags: nonprofit, donations, membership, email, events
 Requires at least: 6.0
-Tested up to: 6.7
-Stable tag: 1.1.2
+Tested up to: 6.8.3
+Stable tag: 1.1.3
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -93,6 +93,14 @@ Free support is available through the WordPress.org support forums. Pro customer
 
 == Changelog ==
 
+= 1.1.3 =
+* Added: Plugin action links (Overview, Developer, Support) for easy access
+* Added: Membership and Donations summary tables on main overview page
+* Improved: Main page layout - feature activation box now auto-sizes to content
+* Improved: Membership Settings page now includes membership levels management
+* Changed: "Membership Forms" renamed to "Membership Settings" for clarity
+* Updated: Tested up to WordPress 6.8.3
+
 = 1.1.2 =
 * Fixed: Dashboard widget member count now displays accurate data using correct meta key
 
@@ -130,6 +138,9 @@ Free support is available through the WordPress.org support forums. Pro customer
 * Setup wizard
 
 == Upgrade Notice ==
+
+= 1.1.3 =
+Feature update with improved UI, membership summary tables, and better navigation. Recommended for all users.
 
 = 1.1.2 =
 Bug fix for dashboard widget member count. Recommended update.

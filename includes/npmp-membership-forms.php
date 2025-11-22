@@ -3,6 +3,24 @@
 defined( 'ABSPATH' ) || exit;
 
 /* ====================================================================
+ * Helper functions
+ * ==================================================================== */
+
+/**
+ * Get membership levels as an array.
+ *
+ * @return array
+ */
+function npmp_get_membership_levels_array() {
+	$levels = get_option( 'npmp_membership_levels', array() );
+	if ( is_string( $levels ) ) {
+		// Handle old format (newline-separated)
+		$levels = array_filter( array_map( 'trim', explode( "\n", $levels ) ) );
+	}
+	return is_array( $levels ) ? $levels : array();
+}
+
+/* ====================================================================
  * Admin settings page
  * ==================================================================== */
 function npmp_membership_form_default_settings() {
@@ -47,7 +65,50 @@ function npmp_render_membership_forms_page() {
 	$settings   = wp_parse_args( get_option( $option_key, array() ), $defaults );
 	$message  = '';
 
-	/* ---------- Save ---------- */
+	// Get membership levels data
+	$membership_levels        = npmp_get_membership_levels_array();
+	$default_membership_level = get_option( 'npmp_default_membership_level', '' );
+
+	/* ---------- Handle Membership Level Actions ---------- */
+	// Add new level
+	if (
+		isset( $_POST['npmp_add_level_nonce'] ) &&
+		wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['npmp_add_level_nonce'] ) ), 'npmp_add_membership_level' ) &&
+		! empty( $_POST['npmp_new_level'] )
+	) {
+		$new_level = sanitize_text_field( wp_unslash( $_POST['npmp_new_level'] ) );
+		if ( ! in_array( $new_level, $membership_levels, true ) ) {
+			$membership_levels[] = $new_level;
+			update_option( 'npmp_membership_levels', $membership_levels );
+			$message = __( 'Membership level added.', 'nonprofit-manager' );
+		}
+	}
+
+	// Remove level
+	if (
+		isset( $_POST['npmp_remove_level_nonce'] ) &&
+		wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['npmp_remove_level_nonce'] ) ), 'npmp_remove_membership_level' ) &&
+		! empty( $_POST['npmp_level_to_remove'] )
+	) {
+		$level_to_remove   = sanitize_text_field( wp_unslash( $_POST['npmp_level_to_remove'] ) );
+		$membership_levels = array_diff( $membership_levels, array( $level_to_remove ) );
+		$membership_levels = array_values( $membership_levels ); // Re-index
+		update_option( 'npmp_membership_levels', $membership_levels );
+		$message = __( 'Membership level removed.', 'nonprofit-manager' );
+	}
+
+	// Save default level
+	if (
+		isset( $_POST['npmp_default_level_nonce'] ) &&
+		wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['npmp_default_level_nonce'] ) ), 'npmp_save_default_level' )
+	) {
+		$default_level = isset( $_POST['npmp_default_membership_level'] ) ? sanitize_text_field( wp_unslash( $_POST['npmp_default_membership_level'] ) ) : '';
+		update_option( 'npmp_default_membership_level', $default_level );
+		$default_membership_level = $default_level;
+		$message                  = __( 'Default membership level saved.', 'nonprofit-manager' );
+	}
+
+	/* ---------- Save Form Settings ---------- */
 	if (
 		isset( $_SERVER['REQUEST_METHOD'] ) && 'POST' === $_SERVER['REQUEST_METHOD'] &&
 		wp_verify_nonce(
@@ -73,13 +134,156 @@ function npmp_render_membership_forms_page() {
 
 	/* ---------- Render ---------- */
 	npmp_admin_page_header(
-		__( 'Membership Signup & Unsubscribe Forms', 'nonprofit-manager' ),
-		__( 'Configure the text and appearance of your membership signup and unsubscribe forms.', 'nonprofit-manager' )
+		__( 'Membership Settings', 'nonprofit-manager' ),
+		__( 'Configure membership levels and signup/unsubscribe forms.', 'nonprofit-manager' )
 	);
 
 	if ( $message ) {
 		npmp_admin_notice_success( $message );
 	}
+
+	/* ---------- Membership Levels Section ---------- */
+	?>
+	<style>
+		.npmp-settings-card {
+			background: #fff;
+			border: 1px solid #c3c4c7;
+			box-shadow: 0 1px 1px rgba(0,0,0,.04);
+			padding: 20px;
+			margin: 20px 0;
+		}
+		.npmp-settings-card h2 {
+			margin-top: 0;
+			font-size: 1.3em;
+		}
+		.npmp-levels-table {
+			width: 100%;
+			max-width: 600px;
+			border-collapse: collapse;
+			margin: 20px 0;
+		}
+		.npmp-levels-table th,
+		.npmp-levels-table td {
+			padding: 10px;
+			text-align: left;
+			border-bottom: 1px solid #ddd;
+		}
+		.npmp-levels-table thead th {
+			font-weight: 600;
+			background: #f6f7f7;
+		}
+		.npmp-delete-level {
+			color: #b32d2e;
+			text-decoration: none;
+			cursor: pointer;
+		}
+		.npmp-delete-level:hover {
+			color: #d63638;
+		}
+		.npmp-add-level-form {
+			display: flex;
+			gap: 10px;
+			align-items: center;
+			margin-top: 15px;
+		}
+		.npmp-add-level-form input[type="text"] {
+			flex: 1;
+			max-width: 300px;
+		}
+	</style>
+
+	<div class="npmp-settings-card">
+		<h2><?php esc_html_e( 'Membership Levels', 'nonprofit-manager' ); ?></h2>
+		<p><?php esc_html_e( 'Define membership levels for your organization. These will be available when adding or editing members.', 'nonprofit-manager' ); ?></p>
+
+		<!-- Current Levels Table -->
+		<?php if ( ! empty( $membership_levels ) ) : ?>
+			<table class="npmp-levels-table">
+				<thead>
+					<tr>
+						<th><?php esc_html_e( 'Level Name', 'nonprofit-manager' ); ?></th>
+						<th style="width: 100px; text-align: center;"><?php esc_html_e( 'Action', 'nonprofit-manager' ); ?></th>
+					</tr>
+				</thead>
+				<tbody>
+					<?php foreach ( $membership_levels as $level ) : ?>
+						<tr>
+							<td><?php echo esc_html( $level ); ?></td>
+							<td style="text-align: center;">
+								<a href="#" class="npmp-delete-level" data-level="<?php echo esc_attr( $level ); ?>" title="<?php esc_attr_e( 'Delete this level', 'nonprofit-manager' ); ?>">
+									<span class="dashicons dashicons-no-alt"></span>
+								</a>
+							</td>
+						</tr>
+					<?php endforeach; ?>
+				</tbody>
+			</table>
+		<?php else : ?>
+			<p><em><?php esc_html_e( 'No membership levels defined yet.', 'nonprofit-manager' ); ?></em></p>
+		<?php endif; ?>
+
+		<!-- Add New Level Form -->
+		<form method="post" class="npmp-add-level-form">
+			<?php wp_nonce_field( 'npmp_add_membership_level', 'npmp_add_level_nonce' ); ?>
+			<input
+				type="text"
+				name="npmp_new_level"
+				placeholder="<?php esc_attr_e( 'Enter new membership level name', 'nonprofit-manager' ); ?>"
+				required
+			>
+			<?php submit_button( __( 'Add Level', 'nonprofit-manager' ), 'secondary', 'submit', false ); ?>
+		</form>
+
+		<!-- Hidden form for deletion -->
+		<form method="post" id="npmp-delete-level-form" style="display: none;">
+			<?php wp_nonce_field( 'npmp_remove_membership_level', 'npmp_remove_level_nonce' ); ?>
+			<input type="hidden" name="npmp_level_to_remove" id="npmp_level_to_remove">
+		</form>
+
+		<hr style="margin: 30px 0; border: none; border-top: 1px solid #ddd;">
+
+		<!-- Default Level Selection -->
+		<form method="post">
+			<?php wp_nonce_field( 'npmp_save_default_level', 'npmp_default_level_nonce' ); ?>
+			<table class="form-table">
+				<tr>
+					<th scope="row">
+						<label for="npmp_default_membership_level"><?php esc_html_e( 'Default Level', 'nonprofit-manager' ); ?></label>
+					</th>
+					<td>
+						<select name="npmp_default_membership_level" id="npmp_default_membership_level" class="regular-text">
+							<option value=""><?php esc_html_e( '-- Select Default Level --', 'nonprofit-manager' ); ?></option>
+							<?php foreach ( $membership_levels as $level ) : ?>
+								<option value="<?php echo esc_attr( $level ); ?>" <?php selected( $default_membership_level, $level ); ?>>
+									<?php echo esc_html( $level ); ?>
+								</option>
+							<?php endforeach; ?>
+						</select>
+						<p class="description">
+							<?php esc_html_e( 'This level will be automatically assigned to new members who sign up via email forms.', 'nonprofit-manager' ); ?>
+						</p>
+						<?php submit_button( __( 'Save Default Level', 'nonprofit-manager' ), 'primary', 'submit', false ); ?>
+					</td>
+				</tr>
+			</table>
+		</form>
+
+		<script>
+			document.querySelectorAll('.npmp-delete-level').forEach(function(el) {
+				el.addEventListener('click', function(e) {
+					e.preventDefault();
+					if (confirm('<?php echo esc_js( __( 'Are you sure you want to delete this membership level?', 'nonprofit-manager' ) ); ?>')) {
+						document.getElementById('npmp_level_to_remove').value = this.getAttribute('data-level');
+						document.getElementById('npmp-delete-level-form').submit();
+					}
+				});
+			});
+		</script>
+	</div>
+
+	<h2><?php esc_html_e( 'Membership Forms', 'nonprofit-manager' ); ?></h2>
+
+	<?php
 
 	$field = static function ( $id, $label, $type = 'text' ) use ( $settings ) {
 		$raw_value = $settings[ $id ];

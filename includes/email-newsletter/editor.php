@@ -53,10 +53,7 @@ function npmp_register_newsletter_taxonomy() {
  * Render New Newsletter Page
  */
 function npmp_render_newsletter_editor() {
-    // Check if user has permission to access this page
-    if (!current_user_can('edit_posts')) {
-        wp_die(esc_html__('You do not have sufficient permissions to access this page.', 'nonprofit-manager'));
-    }
+    npmp_verify_admin_access('edit_posts');
     echo '<div class="wrap"><h1>' . esc_html__('New Newsletter', 'nonprofit-manager') . '</h1>';
     echo '<p>' . esc_html__('Use the editor below to create a newsletter. You can send a test email or queue it for delivery.', 'nonprofit-manager') . '</p>';
     echo '<a href="' . esc_url(admin_url('post-new.php?post_type=npmp_newsletter')) . '" class="button button-primary">' . esc_html__('Create New Newsletter', 'nonprofit-manager') . '</a>';
@@ -87,9 +84,7 @@ function npmp_render_newsletter_editor() {
  * Render the Newsletter Archive admin page.
  */
 function npmp_render_newsletter_archive() {
-    if (!current_user_can('edit_posts')) {
-        wp_die(esc_html__('You do not have sufficient permissions to access this page.', 'nonprofit-manager'));
-    }
+    npmp_verify_admin_access('edit_posts');
 
     $per_page       = 20;
     // phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only query parameters drive archive filtering and are sanitized.
@@ -281,13 +276,24 @@ function npmp_newsletter_send_controls_html($post) {
 
     echo '<fieldset class="npmp-newsletter-audience">';
     echo '<legend><strong>' . esc_html__('Audience', 'nonprofit-manager') . '</strong></legend>';
-    echo '<p>' . esc_html__('Choose one or more membership levels. Leave all unchecked to send to every subscribed member.', 'nonprofit-manager') . '</p>';
+    echo '<p>' . esc_html__('Select who should receive this newsletter.', 'nonprofit-manager') . '</p>';
+
+    // All Members option
+    $all_checked = empty($selected_levels);
+    echo '<label style="display:block;margin-bottom:8px;font-weight:600;"><input type="checkbox" class="npmp-newsletter-level npmp-newsletter-all" data-label="' . esc_attr__('All Members', 'nonprofit-manager') . '" name="npmp_newsletter_levels[]" value="__all__"' . checked(true, $all_checked, false) . '> ' . esc_html__('All Members', 'nonprofit-manager');
+    if ($count_all) {
+        echo ' <span class="description">(' . esc_html($count_all) . ')</span>';
+    }
+    echo '</label>';
+
+    echo '<div class="npmp-newsletter-specific-levels" style="' . ($all_checked ? 'opacity:0.5;pointer-events:none;' : '') . '">';
+    echo '<p class="description" style="margin-top:0;">' . esc_html__('Or select specific groups:', 'nonprofit-manager') . '</p>';
 
     foreach ($levels_option as $level_label) {
         $value   = $level_label;
         $checked = in_array($value, $selected_levels, true);
         $count   = isset($level_counts[$value]) ? (int) $level_counts[$value] : 0;
-        echo '<label style="display:block;margin-bottom:4px;"><input type="checkbox" class="npmp-newsletter-level" data-label="' . esc_attr($level_label) . '" name="npmp_newsletter_levels[]" value="' . esc_attr($value) . '"' . checked(true, $checked, false) . '> ' . esc_html($level_label);
+        echo '<label style="display:block;margin-bottom:4px;margin-left:20px;"><input type="checkbox" class="npmp-newsletter-level npmp-newsletter-specific" data-label="' . esc_attr($level_label) . '" name="npmp_newsletter_levels[]" value="' . esc_attr($value) . '"' . checked(true, $checked, false) . ' ' . disabled($all_checked, true, false) . '> ' . esc_html($level_label);
         if ($count) {
             echo ' <span class="description">(' . esc_html($count) . ')</span>';
         }
@@ -296,11 +302,12 @@ function npmp_newsletter_send_controls_html($post) {
 
     $none_checked = in_array('__none__', $selected_levels, true);
     $none_count   = isset($level_counts['']) ? (int) $level_counts[''] : 0;
-    echo '<label style="display:block;margin-bottom:4px;"><input type="checkbox" class="npmp-newsletter-level" data-label="' . esc_attr__('Members without a level', 'nonprofit-manager') . '" name="npmp_newsletter_levels[]" value="__none__"' . checked(true, $none_checked, false) . '> ' . esc_html__('Members without a level', 'nonprofit-manager');
+    echo '<label style="display:block;margin-bottom:4px;margin-left:20px;"><input type="checkbox" class="npmp-newsletter-level npmp-newsletter-specific" data-label="' . esc_attr__('Members without a level', 'nonprofit-manager') . '" name="npmp_newsletter_levels[]" value="__none__"' . checked(true, $none_checked, false) . ' ' . disabled($all_checked, true, false) . '> ' . esc_html__('Members without a level', 'nonprofit-manager');
     if ($none_count) {
         echo ' <span class="description">(' . esc_html($none_count) . ')</span>';
     }
     echo '</label>';
+    echo '</div>';
 
     if ($count_all) {
         echo '<p class="description">' . esc_html(

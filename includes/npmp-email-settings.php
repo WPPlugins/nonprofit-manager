@@ -1,150 +1,36 @@
 <?php
-// includes/npmp-email-settings.php
+/**
+ * File path: includes/npmp-email-settings-new.php
+ *
+ * Simplified Email Settings page for Nonprofit Manager
+ */
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Render a delivery status overview card.
- *
- * @param array $settings    Current email settings.
- * @param array $last_result Last delivery result summary.
- * @return void
+ * Render the Email Settings page
  */
-function npmp_email_render_status_overview( $settings, $last_result ) {
-	$provider_choices = npmp_email_get_provider_choices();
-	$provider_key     = $settings['provider'] ?? 'wordpress';
-	$provider_label   = $provider_choices[ $provider_key ] ?? ucfirst( $provider_key );
-
-	$requires_smtp = npmp_email_provider_requires_smtp( $settings );
-	$smtp_ready    = $requires_smtp ? npmp_email_smtp_is_configured( $settings ) : true;
-
-	$connection_state = $smtp_ready ? 'ok' : 'error';
-	$connection_label = $requires_smtp
-		? ( $smtp_ready ? __( 'Credentials complete', 'nonprofit-manager' ) : __( 'Missing host, username, password, or port.', 'nonprofit-manager' ) )
-		: __( 'Using the WordPress mailer.', 'nonprofit-manager' );
-
-	$last_state  = 'info';
-	$last_label  = __( 'No test emails sent yet.', 'nonprofit-manager' );
-	$timestamp   = ! empty( $last_result['timestamp'] ) ? date_i18n( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $last_result['timestamp'] ) : '';
-	$last_status = $last_result['status'] ?? '';
-
-	if ( 'success' === $last_status ) {
-		$last_state = 'ok';
-		$message    = __( 'Most recent email sent successfully.', 'nonprofit-manager' );
-		if ( ! empty( $last_result['details']['provider'] ) && isset( $provider_choices[ $last_result['details']['provider'] ] ) ) {
-			$message = sprintf(
-				/* translators: %s: Provider label. */
-				__( 'Most recent email sent via %s.', 'nonprofit-manager' ),
-				$provider_choices[ $last_result['details']['provider'] ]
-			);
-		}
-		$last_label = $timestamp ? sprintf( '%s %s', $message, $timestamp ) : $message;
-	} elseif ( 'error' === $last_status ) {
-		$last_state = 'error';
-		$message    = $last_result['details']['message'] ?? __( 'The last email attempt failed.', 'nonprofit-manager' );
-		$last_label = $timestamp ? sprintf( '%s %s', $message, $timestamp ) : $message;
-	} elseif ( 'warning' === $last_status ) {
-		$last_state = 'warning';
-		$last_label = $last_result['details']['message'] ?? __( 'Email fallback in use.', 'nonprofit-manager' );
-	}
-
-	$status_colors = array(
-		'ok'      => '#46b450',
-		'info'    => '#2271b1',
-		'warning' => '#ffb900',
-		'error'   => '#dc3232',
-	);
-
-	echo '<div class="npmp-email-status-card" style="margin:20px 0;padding:20px;border:1px solid #ccd0d4;background:#fff;max-width:840px;">';
-	echo '<h2 style="margin-top:0;">' . esc_html__( 'Delivery Status', 'nonprofit-manager' ) . '</h2>';
-	echo '<p style="margin:0 0 16px 0;">' . esc_html__( 'Keep an eye on these indicators before sending newsletters or transactional emails.', 'nonprofit-manager' ) . '</p>';
-
-	$items = array(
-		array(
-			'label' => __( 'Active provider', 'nonprofit-manager' ),
-			'value' => $provider_label,
-			'state' => 'info',
-		),
-		array(
-			'label' => __( 'Connection', 'nonprofit-manager' ),
-			'value' => $connection_label,
-			'state' => $connection_state,
-		),
-		array(
-			'label' => __( 'Latest delivery', 'nonprofit-manager' ),
-			'value' => $last_label,
-			'state' => $last_state,
-		),
-	);
-
-	echo '<ul style="list-style:none;margin:0;padding:0;">';
-	foreach ( $items as $item ) {
-		$color = $status_colors[ $item['state'] ] ?? '#666';
-		echo '<li style="display:flex;align-items:flex-start;margin-bottom:10px;">';
-		echo '<span style="display:inline-block;width:10px;height:10px;margin-right:10px;margin-top:6px;border-radius:50%;background:' . esc_attr( $color ) . ';"></span>';
-		echo '<div><strong>' . esc_html( $item['label'] ) . ':</strong> ' . esc_html( $item['value'] ) . '</div>';
-		echo '</li>';
-	}
-	echo '</ul>';
-
-	echo '<details style="margin-top:16px;">';
-	echo '<summary style="cursor:pointer;font-weight:600;">' . esc_html__( 'Troubleshooting tips', 'nonprofit-manager' ) . '</summary>';
-	echo '<ul style="margin-top:12px;list-style:disc;padding-left:20px;">';
-	echo '<li>' . esc_html__( 'Copy the SMTP host, port, username, and password directly from your email provider to avoid typos.', 'nonprofit-manager' ) . '</li>';
-	echo '<li>' . esc_html__( 'Make sure the selected encryption (TLS or SSL) matches the port your provider expects.', 'nonprofit-manager' ) . '</li>';
-	echo '<li>' . esc_html__( 'Verify SPF and DKIM DNS records for the From domain so messages pass spam checks.', 'nonprofit-manager' ) . '</li>';
-	echo '<li>' . esc_html__( 'After saving, send a test email below and review any error details that appear.', 'nonprofit-manager' ) . '</li>';
-	echo '</ul>';
-	echo '</details>';
-	echo '</div>';
-
-	if ( 'wordpress' === $provider_key ) {
-		echo '<div class="notice notice-warning" style="max-width:840px;"><p>' .
-			wp_kses_post(
-				sprintf(
-					/* translators: %s: Strong tag opening and closing. */
-					__( '%1$sTip:%2$s Many hosts throttle the default WordPress mailer. Switching to a dedicated SMTP service usually improves deliverability.', 'nonprofit-manager' ),
-					'<strong>',
-					'</strong>'
-				)
-			) .
-			'</p></div>';
-	}
-}
-
-/* ========================================================================
- *  Email-settings admin page
- * ======================================================================== */
 function npmp_render_email_settings_page() {
-
 	if ( ! current_user_can( 'manage_options' ) ) {
 		wp_die( esc_html__( 'You do not have sufficient permissions to access this page.', 'nonprofit-manager' ) );
 	}
 
-	$settings                  = npmp_email_get_settings();
-	$notices                   = array();
-	$turnstile_test_message    = '';
-	$last_result               = npmp_email_get_last_result();
-	$provider_choices          = npmp_email_get_provider_choices();
-	$aws_regions               = npmp_email_get_aws_regions();
-	$current_captcha_provider  = npmp_captcha_get_provider();
-	$current_turnstile_enabled = (int) get_option( 'npmp_turnstile_enabled', 0 );
-	$current_turnstile_site    = get_option( 'npmp_turnstile_site_key', '' );
-	$current_turnstile_secret  = get_option( 'npmp_turnstile_secret_key', '' );
-	$current_recaptcha_site    = get_option( 'npmp_recaptcha_site_key', '' );
-	$current_recaptcha_secret  = get_option( 'npmp_recaptcha_secret_key', '' );
+	$settings         = npmp_email_get_settings();
+	$notices          = array();
+	$is_pro           = npmp_is_pro();
+	$provider_choices = npmp_email_get_provider_choices( true ); // Always show all providers
+	$aws_regions      = npmp_email_get_aws_regions();
 
-	if (
-		isset( $_POST['npmp_turnstile_test_nonce'] ) &&
-		wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['npmp_turnstile_test_nonce'] ) ), 'npmp_test_turnstile' )
-	) {
-		$test_result = npmp_turnstile_test_keys();
-		if ( is_wp_error( $test_result ) ) {
-			$turnstile_test_message = '<div class="notice notice-error"><p>' . esc_html( $test_result->get_error_message() ) . '</p></div>';
-		} else {
-			$turnstile_test_message = '<div class="notice notice-success"><p>' . esc_html__( 'Connection to Cloudflare Turnstile succeeded.', 'nonprofit-manager' ) . '</p></div>';
-		}
-	}
+	// Ensure settings have default values to prevent null errors
+	$settings['from_name']  = $settings['from_name'] ?? get_option( 'blogname' );
+	$settings['from_email'] = $settings['from_email'] ?? get_option( 'admin_email' );
+	$settings['smtp']['host'] = $settings['smtp']['host'] ?? '';
+	$settings['smtp']['port'] = $settings['smtp']['port'] ?? 587;
+	$settings['smtp']['username'] = $settings['smtp']['username'] ?? '';
+	$settings['smtp']['password'] = $settings['smtp']['password'] ?? '';
+	$settings['smtp']['encryption'] = $settings['smtp']['encryption'] ?? 'tls';
+	$settings['smtp']['auth'] = $settings['smtp']['auth'] ?? 1;
 
+	// Handle settings save
 	if (
 		isset( $_POST['npmp_email_settings_nonce'] ) &&
 		wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['npmp_email_settings_nonce'] ) ), 'npmp_email_settings' )
@@ -158,6 +44,13 @@ function npmp_render_email_settings_page() {
 		$new_settings['set_return_path'] = isset( $_POST['npmp_email_return_path'] ) ? 1 : 0;
 
 		$provider = sanitize_key( wp_unslash( $_POST['npmp_email_provider'] ?? 'wordpress' ) );
+
+		// Check if trying to use Pro provider without Pro version
+		if ( ! $is_pro && ! in_array( $provider, array( 'wordpress', 'smtp' ), true ) ) {
+			$errors[] = __( 'The selected email provider requires Nonprofit Manager Pro.', 'nonprofit-manager' );
+			$provider = 'wordpress';
+		}
+
 		if ( ! array_key_exists( $provider, $provider_choices ) ) {
 			$provider = 'wordpress';
 		}
@@ -176,8 +69,53 @@ function npmp_render_email_settings_page() {
 		$password_input = isset( $_POST['npmp_smtp_password'] ) ? sanitize_text_field( wp_unslash( $_POST['npmp_smtp_password'] ) ) : '';
 		if ( '' !== $password_input ) {
 			$new_settings['smtp']['password'] = $password_input;
-		} elseif ( empty( $new_settings['smtp']['password'] ) ) {
-			$new_settings['smtp']['password'] = '';
+		}
+
+		// Handle Pro provider API keys
+		if ( $is_pro ) {
+			// AWS SES credentials
+			$aws_access = isset( $_POST['npmp_aws_ses_access_key'] ) ? sanitize_text_field( wp_unslash( $_POST['npmp_aws_ses_access_key'] ) ) : '';
+			if ( '' !== $aws_access ) {
+				update_option( 'npmp_aws_ses_access_key', $aws_access );
+			}
+			$aws_secret = isset( $_POST['npmp_aws_ses_secret_key'] ) ? sanitize_text_field( wp_unslash( $_POST['npmp_aws_ses_secret_key'] ) ) : '';
+			if ( '' !== $aws_secret ) {
+				update_option( 'npmp_aws_ses_secret_key', $aws_secret );
+			}
+
+			// Brevo API key
+			$brevo_key = isset( $_POST['npmp_brevo_api_key'] ) ? sanitize_text_field( wp_unslash( $_POST['npmp_brevo_api_key'] ) ) : '';
+			if ( '' !== $brevo_key ) {
+				update_option( 'npmp_brevo_api_key', $brevo_key );
+			}
+
+			// SendGrid API key
+			$sendgrid_key = isset( $_POST['npmp_sendgrid_api_key'] ) ? sanitize_text_field( wp_unslash( $_POST['npmp_sendgrid_api_key'] ) ) : '';
+			if ( '' !== $sendgrid_key ) {
+				update_option( 'npmp_sendgrid_api_key', $sendgrid_key );
+			}
+
+			// Mailgun API key and domain
+			$mailgun_key = isset( $_POST['npmp_mailgun_api_key'] ) ? sanitize_text_field( wp_unslash( $_POST['npmp_mailgun_api_key'] ) ) : '';
+			if ( '' !== $mailgun_key ) {
+				update_option( 'npmp_mailgun_api_key', $mailgun_key );
+			}
+			$mailgun_domain = isset( $_POST['npmp_mailgun_domain'] ) ? sanitize_text_field( wp_unslash( $_POST['npmp_mailgun_domain'] ) ) : '';
+			if ( '' !== $mailgun_domain ) {
+				update_option( 'npmp_mailgun_domain', $mailgun_domain );
+			}
+
+			// Postmark API key
+			$postmark_key = isset( $_POST['npmp_postmark_api_key'] ) ? sanitize_text_field( wp_unslash( $_POST['npmp_postmark_api_key'] ) ) : '';
+			if ( '' !== $postmark_key ) {
+				update_option( 'npmp_postmark_api_key', $postmark_key );
+			}
+
+			// SparkPost API key
+			$sparkpost_key = isset( $_POST['npmp_sparkpost_api_key'] ) ? sanitize_text_field( wp_unslash( $_POST['npmp_sparkpost_api_key'] ) ) : '';
+			if ( '' !== $sparkpost_key ) {
+				update_option( 'npmp_sparkpost_api_key', $sparkpost_key );
+			}
 		}
 
 		$region = sanitize_key( wp_unslash( $_POST['npmp_aws_region'] ?? $new_settings['aws']['region'] ?? 'us-east-1' ) );
@@ -200,7 +138,7 @@ function npmp_render_email_settings_page() {
 
 		if ( npmp_email_provider_requires_smtp( $new_settings ) ) {
 			if ( '' === trim( $new_settings['smtp']['host'] ) ) {
-				$errors[] = __( 'SMTP host is required when using SMTP delivery.', 'nonprofit-manager' );
+				$errors[] = __( 'SMTP host is required for this email provider.', 'nonprofit-manager' );
 			}
 			if ( $new_settings['smtp']['port'] <= 0 ) {
 				$errors[] = __( 'SMTP port must be a positive number.', 'nonprofit-manager' );
@@ -215,17 +153,6 @@ function npmp_render_email_settings_page() {
 			}
 		}
 
-		$current_captcha_provider = sanitize_key( wp_unslash( $_POST['npmp_captcha_provider'] ?? $current_captcha_provider ) );
-		if ( ! in_array( $current_captcha_provider, array( 'none', 'turnstile', 'recaptcha' ), true ) ) {
-			$current_captcha_provider = 'none';
-		}
-
-		$current_turnstile_enabled = ( 'turnstile' === $current_captcha_provider && isset( $_POST['npmp_turnstile_enabled'] ) ) ? 1 : 0;
-		$current_turnstile_site    = sanitize_text_field( wp_unslash( $_POST['npmp_turnstile_site_key'] ?? $current_turnstile_site ) );
-		$current_turnstile_secret  = sanitize_text_field( wp_unslash( $_POST['npmp_turnstile_secret_key'] ?? $current_turnstile_secret ) );
-		$current_recaptcha_site    = sanitize_text_field( wp_unslash( $_POST['npmp_recaptcha_site_key'] ?? $current_recaptcha_site ) );
-		$current_recaptcha_secret  = sanitize_text_field( wp_unslash( $_POST['npmp_recaptcha_secret_key'] ?? $current_recaptcha_secret ) );
-
 		if ( empty( $errors ) ) {
 			npmp_email_update_settings( $new_settings );
 
@@ -239,20 +166,13 @@ function npmp_render_email_settings_page() {
 			update_option( 'npmp_smtp_username', $new_settings['smtp']['username'] );
 			update_option( 'npmp_smtp_password', $new_settings['smtp']['password'] );
 
-			update_option( 'npmp_captcha_provider', $current_captcha_provider );
-			update_option( 'npmp_turnstile_enabled', $current_turnstile_enabled );
-			update_option( 'npmp_turnstile_site_key', $current_turnstile_site );
-			update_option( 'npmp_turnstile_secret_key', $current_turnstile_secret );
-			update_option( 'npmp_recaptcha_site_key', $current_recaptcha_site );
-			update_option( 'npmp_recaptcha_secret_key', $current_recaptcha_secret );
-
-			$settings = $new_settings;
+			$settings  = $new_settings;
 			$notices[] = array(
 				'type'    => 'success',
-				'message' => __( 'Email settings saved.', 'nonprofit-manager' ),
+				'message' => __( 'Email settings saved successfully.', 'nonprofit-manager' ),
 			);
 		} else {
-			$settings = $new_settings;
+			$settings  = $new_settings;
 			$notices[] = array(
 				'type'    => 'error',
 				'message' => implode( '<br>', array_map( 'esc_html', $errors ) ),
@@ -260,163 +180,95 @@ function npmp_render_email_settings_page() {
 		}
 	}
 
-	echo '<div class="wrap"><h1>' . esc_html__( 'Email Settings', 'nonprofit-manager' ) . '</h1>';
-
-	npmp_email_render_status_overview( $settings, $last_result );
-
-	foreach ( $notices as $notice ) {
-		$class = 'notice';
-		if ( 'success' === $notice['type'] ) {
-			$class .= ' notice-success';
-		} elseif ( 'error' === $notice['type'] ) {
-			$class .= ' notice-error';
-		} else {
-			$class .= ' notice-warning';
+	// Handle provider credential tests
+	if ( $is_pro ) {
+		// AWS SES test
+		if (
+			isset( $_POST['npmp_test_aws_ses_nonce'] ) &&
+			wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['npmp_test_aws_ses_nonce'] ) ), 'npmp_test_aws_ses' )
+		) {
+			$result = function_exists( 'npmp_pro_test_aws_ses' ) ? npmp_pro_test_aws_ses() : false;
+			if ( is_wp_error( $result ) ) {
+				wp_safe_redirect( admin_url( 'admin.php?page=npmp_email_settings&provider_test=error&provider_message=' . urlencode( $result->get_error_message() ) ) );
+			} else {
+				wp_safe_redirect( admin_url( 'admin.php?page=npmp_email_settings&provider_test=success&provider_name=Amazon SES' ) );
+			}
+			exit;
 		}
-		echo '<div class="' . esc_attr( $class ) . '"><p>' . wp_kses_post( $notice['message'] ) . '</p></div>';
+
+		// Brevo test
+		if (
+			isset( $_POST['npmp_test_brevo_nonce'] ) &&
+			wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['npmp_test_brevo_nonce'] ) ), 'npmp_test_brevo' )
+		) {
+			$result = function_exists( 'npmp_pro_test_brevo' ) ? npmp_pro_test_brevo() : false;
+			if ( is_wp_error( $result ) ) {
+				wp_safe_redirect( admin_url( 'admin.php?page=npmp_email_settings&provider_test=error&provider_message=' . urlencode( $result->get_error_message() ) ) );
+			} else {
+				wp_safe_redirect( admin_url( 'admin.php?page=npmp_email_settings&provider_test=success&provider_name=Brevo' ) );
+			}
+			exit;
+		}
+
+		// SendGrid test
+		if (
+			isset( $_POST['npmp_test_sendgrid_nonce'] ) &&
+			wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['npmp_test_sendgrid_nonce'] ) ), 'npmp_test_sendgrid' )
+		) {
+			$result = function_exists( 'npmp_pro_test_sendgrid' ) ? npmp_pro_test_sendgrid() : false;
+			if ( is_wp_error( $result ) ) {
+				wp_safe_redirect( admin_url( 'admin.php?page=npmp_email_settings&provider_test=error&provider_message=' . urlencode( $result->get_error_message() ) ) );
+			} else {
+				wp_safe_redirect( admin_url( 'admin.php?page=npmp_email_settings&provider_test=success&provider_name=SendGrid' ) );
+			}
+			exit;
+		}
+
+		// Mailgun test
+		if (
+			isset( $_POST['npmp_test_mailgun_nonce'] ) &&
+			wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['npmp_test_mailgun_nonce'] ) ), 'npmp_test_mailgun' )
+		) {
+			$result = function_exists( 'npmp_pro_test_mailgun' ) ? npmp_pro_test_mailgun() : false;
+			if ( is_wp_error( $result ) ) {
+				wp_safe_redirect( admin_url( 'admin.php?page=npmp_email_settings&provider_test=error&provider_message=' . urlencode( $result->get_error_message() ) ) );
+			} else {
+				wp_safe_redirect( admin_url( 'admin.php?page=npmp_email_settings&provider_test=success&provider_name=Mailgun' ) );
+			}
+			exit;
+		}
+
+		// Postmark test
+		if (
+			isset( $_POST['npmp_test_postmark_nonce'] ) &&
+			wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['npmp_test_postmark_nonce'] ) ), 'npmp_test_postmark' )
+		) {
+			$result = function_exists( 'npmp_pro_test_postmark' ) ? npmp_pro_test_postmark() : false;
+			if ( is_wp_error( $result ) ) {
+				wp_safe_redirect( admin_url( 'admin.php?page=npmp_email_settings&provider_test=error&provider_message=' . urlencode( $result->get_error_message() ) ) );
+			} else {
+				wp_safe_redirect( admin_url( 'admin.php?page=npmp_email_settings&provider_test=success&provider_name=Postmark' ) );
+			}
+			exit;
+		}
+
+		// SparkPost test
+		if (
+			isset( $_POST['npmp_test_sparkpost_nonce'] ) &&
+			wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['npmp_test_sparkpost_nonce'] ) ), 'npmp_test_sparkpost' )
+		) {
+			$result = function_exists( 'npmp_pro_test_sparkpost' ) ? npmp_pro_test_sparkpost() : false;
+			if ( is_wp_error( $result ) ) {
+				wp_safe_redirect( admin_url( 'admin.php?page=npmp_email_settings&provider_test=error&provider_message=' . urlencode( $result->get_error_message() ) ) );
+			} else {
+				wp_safe_redirect( admin_url( 'admin.php?page=npmp_email_settings&provider_test=success&provider_name=SparkPost' ) );
+			}
+			exit;
+		}
 	}
 
-	echo '<form method="post" class="npmp-email-settings-form">';
-	wp_nonce_field( 'npmp_email_settings', 'npmp_email_settings_nonce' );
-
-	echo '<h2>' . esc_html__( 'General Settings', 'nonprofit-manager' ) . '</h2>';
-	echo '<table class="form-table">';
-	echo '<tr><th scope="row"><label for="npmp_email_from_name">' . esc_html__( 'From Name', 'nonprofit-manager' ) . '</label></th>';
-	echo '<td><input type="text" id="npmp_email_from_name" name="npmp_email_from_name" class="regular-text" value="' . esc_attr( $settings['from_name'] ) . '">';
-	echo '<p class="description">' . esc_html__( 'Displayed as the sender name in outgoing emails.', 'nonprofit-manager' ) . '</p></td></tr>';
-
-	echo '<tr><th scope="row"><label for="npmp_email_from_email">' . esc_html__( 'From Email', 'nonprofit-manager' ) . '</label></th>';
-	echo '<td><input type="email" id="npmp_email_from_email" name="npmp_email_from_email" class="regular-text" value="' . esc_attr( $settings['from_email'] ) . '" required>';
-	echo '<p class="description">' . esc_html__( 'Use an email address that is authorised by your mail provider (for Amazon SES, verify this identity).', 'nonprofit-manager' ) . '</p></td></tr>';
-
-	echo '<tr><th scope="row">' . esc_html__( 'Sender Controls', 'nonprofit-manager' ) . '</th><td>';
-	echo '<label><input type="checkbox" name="npmp_email_force_from" value="1" ' . checked( ! empty( $settings['force_from'] ), true, false ) . '> ' . esc_html__( 'Force emails to use this From name & address.', 'nonprofit-manager' ) . '</label><br>';
-	echo '<label><input type="checkbox" name="npmp_email_return_path" value="1" ' . checked( ! empty( $settings['set_return_path'] ), true, false ) . '> ' . esc_html__( 'Set the return-path to match the From email (helps prevent bounces).', 'nonprofit-manager' ) . '</label>';
-	echo '</td></tr>';
-
-	echo '<tr><th scope="row"><label for="npmp_email_provider">' . esc_html__( 'Delivery Provider', 'nonprofit-manager' ) . '</label></th>';
-	echo '<td><select name="npmp_email_provider" id="npmp_email_provider">';
-	foreach ( $provider_choices as $value => $label ) {
-		echo '<option value="' . esc_attr( $value ) . '"' . selected( $settings['provider'], $value, false ) . '>' . esc_html( $label ) . '</option>';
-	}
-	echo '</select>';
-	echo '<p class="description">' . esc_html__( 'Switch between the default WordPress mailer, a custom SMTP server, or Amazon SES SMTP credentials.', 'nonprofit-manager' ) . '</p></td></tr>';
-	echo '</table>';
-
-	echo '<div class="npmp-provider-block npmp-provider-wordpress"' . ( 'wordpress' === $settings['provider'] ? '' : ' style="display:none;"' ) . '>';
-	echo '<h2>' . esc_html__( 'WordPress (wp_mail)', 'nonprofit-manager' ) . '</h2>';
-	echo '<p>' . esc_html__( 'Emails are delivered using your host\'s built-in mail function. No additional configuration is required, but deliverability may vary by host.', 'nonprofit-manager' ) . '</p>';
-	echo '</div>';
-
-	$requires_smtp = npmp_email_provider_requires_smtp( $settings );
-	echo '<div class="npmp-provider-block npmp-provider-smtp-common"' . ( $requires_smtp ? '' : ' style="display:none;"' ) . '>';
-	echo '<h2>' . esc_html__( 'SMTP Connection', 'nonprofit-manager' ) . '</h2>';
-	if ( 'smtp' === $settings['provider'] ) {
-		echo '<p>' . esc_html__( 'Enter the credentials provided by your email host or service.', 'nonprofit-manager' ) . '</p>';
-	} else {
-		echo '<p>' . esc_html__( 'Amazon SES also uses SMTP credentials. These fields control the underlying connection.', 'nonprofit-manager' ) . '</p>';
-	}
-	echo '<table class="form-table">';
-	echo '<tr><th scope="row"><label for="npmp_smtp_host">' . esc_html__( 'SMTP Host', 'nonprofit-manager' ) . '</label></th>';
-	echo '<td><input type="text" id="npmp_smtp_host" name="npmp_smtp_host" class="regular-text" value="' . esc_attr( $settings['smtp']['host'] ) . '" placeholder="smtp.example.com"></td></tr>';
-
-	echo '<tr><th scope="row"><label for="npmp_smtp_port">' . esc_html__( 'SMTP Port', 'nonprofit-manager' ) . '</label></th>';
-	echo '<td><input type="number" id="npmp_smtp_port" name="npmp_smtp_port" class="small-text" value="' . esc_attr( $settings['smtp']['port'] ) . '">';
-	echo '<p class="description">' . esc_html__( 'Common ports: 587 for TLS, 465 for SSL.', 'nonprofit-manager' ) . '</p></td></tr>';
-
-	echo '<tr><th scope="row">' . esc_html__( 'Encryption', 'nonprofit-manager' ) . '</th><td><select name="npmp_smtp_encryption">';
-	$encryption_options = array(
-		'tls'  => __( 'TLS', 'nonprofit-manager' ),
-		'ssl'  => __( 'SSL', 'nonprofit-manager' ),
-		'none' => __( 'None', 'nonprofit-manager' ),
-	);
-	foreach ( $encryption_options as $value => $label ) {
-		echo '<option value="' . esc_attr( $value ) . '"' . selected( $settings['smtp']['encryption'], $value, false ) . '>' . esc_html( $label ) . '</option>';
-	}
-	echo '</select></td></tr>';
-
-	echo '<tr><th scope="row">' . esc_html__( 'Authentication', 'nonprofit-manager' ) . '</th><td>';
-	echo '<label><input type="checkbox" name="npmp_smtp_auth" value="1" ' . checked( ! empty( $settings['smtp']['auth'] ), true, false ) . '> ' . esc_html__( 'My SMTP server requires authentication', 'nonprofit-manager' ) . '</label><br>';
-	echo '<label><input type="checkbox" name="npmp_smtp_auto_tls" value="1" ' . checked( ! empty( $settings['smtp']['auto_tls'] ), true, false ) . '> ' . esc_html__( 'Enable opportunistic TLS (recommended).', 'nonprofit-manager' ) . '</label>';
-	echo '</td></tr>';
-
-	echo '<tr><th scope="row"><label for="npmp_smtp_username">' . esc_html__( 'SMTP Username', 'nonprofit-manager' ) . '</label></th>';
-	echo '<td><input type="text" id="npmp_smtp_username" name="npmp_smtp_username" class="regular-text" value="' . esc_attr( $settings['smtp']['username'] ) . '"></td></tr>';
-
-	echo '<tr><th scope="row"><label for="npmp_smtp_password">' . esc_html__( 'SMTP Password', 'nonprofit-manager' ) . '</label></th>';
-	echo '<td><input type="password" id="npmp_smtp_password" name="npmp_smtp_password" class="regular-text" value="" autocomplete="new-password" placeholder="' . ( $settings['smtp']['password'] ? '********' : '' ) . '">';
-	echo '<p class="description">' . esc_html__( 'Leave blank to keep the existing password.', 'nonprofit-manager' ) . '</p></td></tr>';
-	echo '</table></div>';
-
-	echo '<div class="npmp-provider-block npmp-provider-smtp"' . ( 'smtp' === $settings['provider'] ? '' : ' style="display:none;"' ) . '>';
-	echo '<p>' . esc_html__( 'Tip: double-check your firewall or hosting provider allows outbound SMTP connections when using custom credentials.', 'nonprofit-manager' ) . '</p>';
-	echo '</div>';
-
-	echo '<div class="npmp-provider-block npmp-provider-aws_ses"' . ( 'aws_ses' === $settings['provider'] ? '' : ' style="display:none;"' ) . '>';
-	echo '<h2>' . esc_html__( 'Amazon SES (SMTP)', 'nonprofit-manager' ) . '</h2>';
-	echo '<p>' . esc_html__( 'Use your Amazon SES SMTP credentials. These are different from your AWS access keys.', 'nonprofit-manager' ) . '</p>';
-	echo '<table class="form-table">';
-	echo '<tr><th scope="row"><label for="npmp_aws_region">' . esc_html__( 'SES Region', 'nonprofit-manager' ) . '</label></th>';
-	echo '<td><select name="npmp_aws_region" id="npmp_aws_region">';
-	foreach ( $aws_regions as $value => $label ) {
-		echo '<option value="' . esc_attr( $value ) . '"' . selected( $settings['aws']['region'], $value, false ) . '>' . esc_html( $label ) . '</option>';
-	}
-	echo '</select></td></tr>';
-	echo '</table>';
-	echo '<p>' . sprintf(
-		/* translators: %s is an example SES SMTP host. */
-		esc_html__( 'SES SMTP host will default to %s based on the region above. If you need to override it, adjust the SMTP host field in the section above.', 'nonprofit-manager' ),
-		esc_html( npmp_email_get_aws_smtp_host( $settings['aws']['region'] ) )
-	) . '</p>';
-	echo '</div>';
-
-	echo '<h2>' . esc_html__( 'Form Security', 'nonprofit-manager' ) . '</h2>';
-	echo '<table class="form-table">';
-	echo '<tr><th scope="row"><label for="npmp_captcha_provider">' . esc_html__( 'CAPTCHA Provider', 'nonprofit-manager' ) . '</label></th>';
-	echo '<td><select name="npmp_captcha_provider" id="npmp_captcha_provider">';
-	echo '<option value="none"' . selected( $current_captcha_provider, 'none', false ) . '>' . esc_html__( 'None (not recommended)', 'nonprofit-manager' ) . '</option>';
-	echo '<option value="turnstile"' . selected( $current_captcha_provider, 'turnstile', false ) . '>' . esc_html__( 'Cloudflare Turnstile', 'nonprofit-manager' ) . '</option>';
-	echo '<option value="recaptcha"' . selected( $current_captcha_provider, 'recaptcha', false ) . '>' . esc_html__( 'Google reCAPTCHA (coming soon)', 'nonprofit-manager' ) . '</option>';
-	echo '</select>';
-	echo '<p class="description">' . esc_html__( 'Protect your public forms against spam and abuse.', 'nonprofit-manager' ) . '</p></td></tr>';
-
-	$turnstile_row_style = ( 'turnstile' === $current_captcha_provider ) ? '' : 'display:none;';
-	echo '<tr class="captcha-turnstile"' . ( $turnstile_row_style ? ' style="' . esc_attr( $turnstile_row_style ) . '"' : '' ) . '><th scope="row">' . esc_html__( 'Turnstile Settings', 'nonprofit-manager' ) . '</th><td>';
-	echo '<label><input type="checkbox" name="npmp_turnstile_enabled" value="1" ' . checked( $current_turnstile_enabled, 1, false ) . '> ' . esc_html__( 'Require Turnstile verification on public signup forms.', 'nonprofit-manager' ) . '</label><br>';
-	echo '<input type="text" class="regular-text" name="npmp_turnstile_site_key" value="' . esc_attr( $current_turnstile_site ) . '" placeholder="Site key"><br>';
-	echo '<input type="text" class="regular-text" name="npmp_turnstile_secret_key" value="' . esc_attr( $current_turnstile_secret ) . '" placeholder="Secret key">';
-	echo '</td></tr>';
-
-	$recaptcha_row_style = ( 'recaptcha' === $current_captcha_provider ) ? '' : 'display:none;';
-	echo '<tr class="captcha-recaptcha"' . ( $recaptcha_row_style ? ' style="' . esc_attr( $recaptcha_row_style ) . '"' : '' ) . '><th scope="row">' . esc_html__( 'reCAPTCHA Settings', 'nonprofit-manager' ) . '</th><td>';
-	echo '<input type="text" class="regular-text" name="npmp_recaptcha_site_key" value="' . esc_attr( $current_recaptcha_site ) . '" placeholder="Site key"><br>';
-	echo '<input type="text" class="regular-text" name="npmp_recaptcha_secret_key" value="' . esc_attr( $current_recaptcha_secret ) . '" placeholder="Secret key">';
-	echo '<p class="description">' . esc_html__( 'Stored for future premium integrations.', 'nonprofit-manager' ) . '</p></td></tr>';
-	echo '</table>';
-
-	echo '<p class="submit">';
-	submit_button( __( 'Save Settings', 'nonprofit-manager' ), 'primary', 'submit', false );
-	echo '</p>';
-	echo '</form><hr>';
-
-	if ( $turnstile_test_message ) {
-		echo wp_kses_post( $turnstile_test_message );
-	}
-
-	echo '<h2>' . esc_html__( 'Test Turnstile Keys', 'nonprofit-manager' ) . '</h2>';
-	echo '<p>' . esc_html__( 'Validate that your Turnstile secret can talk to Cloudflare before enabling it on public forms.', 'nonprofit-manager' ) . '</p>';
-	echo '<form method="post">';
-	wp_nonce_field( 'npmp_test_turnstile', 'npmp_turnstile_test_nonce' );
-		$test_disabled = ( 'turnstile' !== $current_captcha_provider || ! npmp_turnstile_is_configured() );
-		echo '<p><input type="submit" class="button" value="' . esc_attr__( 'Test Turnstile Keys', 'nonprofit-manager' ) . '"' . ( $test_disabled ? ' disabled' : '' ) . '></p>';
-		if ( $test_disabled ) {
-		echo '<p class="description">' . esc_html__( 'Enter your Turnstile keys and choose Cloudflare Turnstile above to enable this test.', 'nonprofit-manager' ) . '</p>';
-	}
-	echo '</form><hr>';
-
-	echo '<h2>' . esc_html__( 'Send Test Email', 'nonprofit-manager' ) . '</h2>';
-	echo '<p>' . esc_html__( 'Send yourself a message to confirm your mailer is working.', 'nonprofit-manager' ) . '</p>';
-
+	// Handle test email
+	$test_result = '';
 	if (
 		isset( $_POST['npmp_test_email_nonce'] ) &&
 		wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['npmp_test_email_nonce'] ) ), 'npmp_test_email' )
@@ -434,51 +286,492 @@ function npmp_render_email_settings_page() {
 				}
 			);
 
-			$headers = array(
-				'Content-Type: text/html; charset=UTF-8',
-			);
-
+			$headers = array( 'Content-Type: text/html; charset=UTF-8' );
 			$success = wp_mail( $to, $subject, nl2br( $message ), $headers );
 
 			if ( $success ) {
-				echo '<div class="notice notice-success"><p>' . esc_html__( 'Test email sent successfully.', 'nonprofit-manager' ) . '</p></div>';
+				$test_result = '<div class="notice notice-success"><p>' . esc_html__( 'Test email sent successfully!', 'nonprofit-manager' ) . '</p></div>';
 			} else {
-				echo '<div class="notice notice-error"><p>' . esc_html__( 'Failed to send the test email.', 'nonprofit-manager' ) . '</p></div>';
+				$error_msg = esc_html__( 'Failed to send test email.', 'nonprofit-manager' );
 				if ( $err = get_option( 'npmp_email_last_error' ) ) {
-					$err_msg = is_wp_error( $err ) ? $err->get_error_message() : wp_json_encode( $err );
-					echo '<pre style="background:#fff;border:1px solid #ccc;padding:10px;max-height:300px;overflow:auto;">' . esc_html( $err_msg ) . '</pre>';
+					$err_details = is_wp_error( $err ) ? $err->get_error_message() : wp_json_encode( $err );
+					$error_msg  .= '<br><code style="display:block;margin-top:10px;background:#f5f5f5;padding:10px;border-left:3px solid #dc3232;">' . esc_html( $err_details ) . '</code>';
 				}
+				$test_result = '<div class="notice notice-error"><p>' . wp_kses_post( $error_msg ) . '</p></div>';
 			}
 		}
 	}
 
-	echo '<form method="post">';
-	wp_nonce_field( 'npmp_test_email', 'npmp_test_email_nonce' );
-	echo '<table class="form-table">';
-	echo '<tr><th scope="row"><label for="npmp_test_email">' . esc_html__( 'Recipient Email', 'nonprofit-manager' ) . '</label></th>';
-	echo '<td><input type="email" id="npmp_test_email" name="npmp_test_email" class="regular-text" value="' . esc_attr( wp_get_current_user()->user_email ) . '" required></td></tr>';
+	?>
+	<div class="wrap">
+		<h1><?php esc_html_e( 'Email Settings', 'nonprofit-manager' ); ?></h1>
+		<p><?php esc_html_e( 'Configure how Nonprofit Manager sends emails.', 'nonprofit-manager' ); ?></p>
 
-	echo '<tr><th scope="row"><label for="npmp_test_subject">' . esc_html__( 'Subject', 'nonprofit-manager' ) . '</label></th>';
-	echo '<td><input type="text" id="npmp_test_subject" name="npmp_test_subject" class="regular-text" value="' . esc_attr__( 'Test Email from Nonprofit Manager', 'nonprofit-manager' ) . '" required></td></tr>';
+		<?php foreach ( $notices as $notice ) : ?>
+			<div class="notice notice-<?php echo esc_attr( $notice['type'] ); ?>">
+				<p><?php echo wp_kses_post( $notice['message'] ); ?></p>
+			</div>
+		<?php endforeach; ?>
 
-	echo '<tr><th scope="row"><label for="npmp_test_message">' . esc_html__( 'Message', 'nonprofit-manager' ) . '</label></th>';
-	echo '<td><textarea id="npmp_test_message" name="npmp_test_message" rows="5" class="large-text" required>' . esc_textarea( __( "This is a test email sent from the Nonprofit Manager plugin.\n\nIf you're receiving this, your email settings are working correctly.", 'nonprofit-manager' ) ) . '</textarea></td></tr>';
-	echo '</table>';
-	submit_button( __( 'Send Test Email', 'nonprofit-manager' ), 'secondary' );
-	echo '</form>';
+		<?php
+		// Display provider test results
+		if ( isset( $_GET['provider_test'] ) && 'success' === $_GET['provider_test'] && isset( $_GET['provider_name'] ) ) {
+			?>
+			<div class="notice notice-success is-dismissible">
+				<p><?php echo esc_html( sprintf( __( '%s credentials are valid and working!', 'nonprofit-manager' ), sanitize_text_field( wp_unslash( $_GET['provider_name'] ) ) ) ); ?></p>
+			</div>
+			<?php
+		}
+		if ( isset( $_GET['provider_test'] ) && 'error' === $_GET['provider_test'] && isset( $_GET['provider_message'] ) ) {
+			?>
+			<div class="notice notice-error is-dismissible">
+				<p><?php echo esc_html( sanitize_text_field( wp_unslash( $_GET['provider_message'] ) ) ); ?></p>
+			</div>
+			<?php
+		}
+		?>
 
-		echo '</div>';
-	}
-/* ========================================================================
- *  Placeholder Email-delivery page
- * ======================================================================== */
-if ( ! function_exists( 'npmp_render_email_delivery_page' ) ) {
-	function npmp_render_email_delivery_page() {}
+		<style>
+			.npmp-email-card {
+				background: #fff;
+				border: 1px solid #c3c4c7;
+				box-shadow: 0 1px 1px rgba(0,0,0,.04);
+				padding: 20px;
+				margin: 20px 0;
+				max-width: 800px;
+			}
+			.npmp-email-card h2 {
+				margin-top: 0;
+				padding-bottom: 10px;
+				border-bottom: 1px solid #c3c4c7;
+				font-size: 18px;
+			}
+			.npmp-email-card .form-table {
+				margin-top: 15px;
+			}
+			.npmp-email-card .form-table th {
+				width: 180px;
+				padding: 10px 10px 10px 0;
+				font-weight: 600;
+			}
+			.npmp-email-card .form-table td {
+				padding: 10px 10px;
+			}
+			.npmp-email-card hr {
+				margin: 20px 0;
+				border: none;
+				border-top: 1px solid #e0e0e0;
+			}
+			.npmp-provider-help {
+				background: #f0f6fc;
+				border-left: 3px solid #2271b1;
+				padding: 12px 15px;
+				margin-top: 15px;
+			}
+			.npmp-provider-help a {
+				font-weight: 600;
+			}
+			.npmp-upgrade-notice {
+				background: #fff9e6;
+				border-left: 3px solid #ffb900;
+				padding: 12px 15px;
+				margin: 15px 0;
+			}
+			@media screen and (max-width: 782px) {
+				.npmp-email-card .form-table th {
+					width: 100%;
+					padding-bottom: 0;
+				}
+			}
+		</style>
+
+		<form method="post">
+			<?php wp_nonce_field( 'npmp_email_settings', 'npmp_email_settings_nonce' ); ?>
+
+			<!-- Public Email Sender Settings -->
+			<div class="npmp-email-card">
+				<h2><?php esc_html_e( 'Public Email Sender Settings', 'nonprofit-manager' ); ?></h2>
+				<table class="form-table">
+					<tr>
+						<th><label for="npmp_email_from_name"><?php esc_html_e( 'Email "From" Name', 'nonprofit-manager' ); ?></label></th>
+						<td>
+							<input type="text" id="npmp_email_from_name" name="npmp_email_from_name" class="regular-text" value="<?php echo esc_attr( $settings['from_name'] ); ?>">
+							<p class="description"><?php esc_html_e( 'This name appears in the "From" field of outgoing emails.', 'nonprofit-manager' ); ?></p>
+						</td>
+					</tr>
+					<tr>
+						<th><label for="npmp_email_from_email"><?php esc_html_e( 'Email "From" Address', 'nonprofit-manager' ); ?></label></th>
+						<td>
+							<input type="email" id="npmp_email_from_email" name="npmp_email_from_email" class="regular-text" value="<?php echo esc_attr( $settings['from_email'] ); ?>" required>
+							<p class="description"><?php esc_html_e( 'Use an email address authorized by your mail provider.', 'nonprofit-manager' ); ?></p>
+						</td>
+					</tr>
+				</table>
+			</div>
+
+			<!-- Email System Settings -->
+			<div class="npmp-email-card">
+				<h2><?php esc_html_e( 'Email System Settings', 'nonprofit-manager' ); ?></h2>
+				<table class="form-table">
+					<tr>
+						<th><label for="npmp_email_provider"><?php esc_html_e( 'Delivery Provider', 'nonprofit-manager' ); ?></label></th>
+						<td>
+							<select name="npmp_email_provider" id="npmp_email_provider" <?php disabled( ! $is_pro ); ?>>
+								<?php foreach ( $provider_choices as $value => $label ) : ?>
+									<?php $is_pro_provider = ( 'wordpress' !== $value && ! $is_pro ); ?>
+									<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $settings['provider'], $value ); ?> <?php disabled( $is_pro_provider ); ?>>
+										<?php echo esc_html( $label ); ?>
+									</option>
+								<?php endforeach; ?>
+							</select>
+							<?php if ( ! $is_pro ) : ?>
+								<p class="description">
+									<?php
+									printf(
+										/* translators: %s: URL to upgrade page */
+										wp_kses_post( __( 'Want to use a custom email service? <a href="%s" target="_blank">Upgrade to Nonprofit Manager Pro</a> to unlock all email providers.', 'nonprofit-manager' ) ),
+										esc_url( npmp_get_upgrade_url() )
+									);
+									?>
+								</p>
+							<?php endif; ?>
+						</td>
+					</tr>
+				</table>
+
+				<!-- WordPress Default Provider -->
+				<div class="npmp-provider-block npmp-provider-wordpress" <?php echo 'wordpress' === $settings['provider'] ? '' : 'style="display:none;"'; ?>>
+					<div class="npmp-upgrade-notice">
+						<p style="margin: 0;">
+							<strong><?php esc_html_e( 'Using WordPress Default (wp_mail)', 'nonprofit-manager' ); ?></strong><br>
+							<?php esc_html_e( 'Emails are being sent using the default WordPress wp_mail function, which is not recommended, particularly if you\'re on a shared website hosting server, as the emails may be flagged as spam and not make it to your users.', 'nonprofit-manager' ); ?>
+							<?php if ( ! $is_pro ) : ?>
+								<?php
+								printf(
+									/* translators: %s: URL to upgrade page */
+									wp_kses_post( __( ' Upgrading to <a href="%s" target="_blank">Nonprofit Manager Pro</a> allows you to use a custom SMTP server or link directly to popular email services.', 'nonprofit-manager' ) ),
+									esc_url( npmp_get_upgrade_url() )
+								);
+								?>
+							<?php endif; ?>
+						</p>
+					</div>
+				</div>
+
+				<!-- Custom SMTP Provider -->
+				<div class="npmp-provider-block npmp-provider-smtp" <?php echo 'smtp' === $settings['provider'] ? '' : 'style="display:none;"'; ?>>
+					<hr>
+					<h3 style="margin-top: 20px;"><?php esc_html_e( 'Custom SMTP Configuration', 'nonprofit-manager' ); ?></h3>
+
+					<table class="form-table" style="margin-top: 15px;">
+						<tr>
+							<th><label for="npmp_smtp_host"><?php esc_html_e( 'SMTP Host', 'nonprofit-manager' ); ?></label></th>
+							<td>
+								<input type="text" id="npmp_smtp_host" name="npmp_smtp_host" class="regular-text" value="<?php echo esc_attr( $settings['smtp']['host'] ); ?>" placeholder="smtp.example.com">
+							</td>
+						</tr>
+						<tr>
+							<th><label for="npmp_smtp_port"><?php esc_html_e( 'SMTP Port', 'nonprofit-manager' ); ?></label></th>
+							<td>
+								<input type="number" id="npmp_smtp_port" name="npmp_smtp_port" class="small-text" value="<?php echo esc_attr( $settings['smtp']['port'] ); ?>">
+								<p class="description"><?php esc_html_e( 'Common: 587 (TLS) or 465 (SSL)', 'nonprofit-manager' ); ?></p>
+							</td>
+						</tr>
+						<tr>
+							<th><?php esc_html_e( 'Encryption', 'nonprofit-manager' ); ?></th>
+							<td>
+								<select name="npmp_smtp_encryption">
+									<option value="tls" <?php selected( $settings['smtp']['encryption'], 'tls' ); ?>><?php esc_html_e( 'TLS (recommended)', 'nonprofit-manager' ); ?></option>
+									<option value="ssl" <?php selected( $settings['smtp']['encryption'], 'ssl' ); ?>><?php esc_html_e( 'SSL', 'nonprofit-manager' ); ?></option>
+									<option value="none" <?php selected( $settings['smtp']['encryption'], 'none' ); ?>><?php esc_html_e( 'None', 'nonprofit-manager' ); ?></option>
+								</select>
+							</td>
+						</tr>
+						<tr>
+							<th><label for="npmp_smtp_username"><?php esc_html_e( 'Username', 'nonprofit-manager' ); ?></label></th>
+							<td>
+								<input type="text" id="npmp_smtp_username" name="npmp_smtp_username" class="regular-text" value="<?php echo esc_attr( $settings['smtp']['username'] ); ?>">
+							</td>
+						</tr>
+						<tr>
+							<th><label for="npmp_smtp_password"><?php esc_html_e( 'Password', 'nonprofit-manager' ); ?></label></th>
+							<td>
+								<input type="password" id="npmp_smtp_password" name="npmp_smtp_password" class="regular-text" autocomplete="new-password" placeholder="<?php echo $settings['smtp']['password'] ? '••••••••' : ''; ?>">
+							</td>
+						</tr>
+						<tr>
+							<th><?php esc_html_e( 'Authentication', 'nonprofit-manager' ); ?></th>
+							<td>
+								<label>
+									<input type="checkbox" name="npmp_smtp_auth" value="1" <?php checked( ! empty( $settings['smtp']['auth'] ) ); ?>>
+									<?php esc_html_e( 'My SMTP server requires authentication (usually yes)', 'nonprofit-manager' ); ?>
+								</label>
+							</td>
+						</tr>
+					</table>
+				</div>
+
+				<!-- Pro API Providers -->
+				<?php if ( $is_pro ) : ?>
+					<!-- AWS SES -->
+					<div class="npmp-provider-block npmp-provider-aws_ses" <?php echo 'aws_ses' === $settings['provider'] ? '' : 'style="display:none;"'; ?>>
+						<hr>
+						<h3 style="margin-top: 20px;"><?php esc_html_e( 'Amazon SES API Configuration', 'nonprofit-manager' ); ?></h3>
+						<?php
+						if ( function_exists( 'npmp_pro_get_provider_help' ) ) {
+							$help_url = npmp_pro_get_provider_help( 'aws_ses' );
+							if ( ! empty( $help_url ) ) {
+								?>
+								<div class="npmp-provider-help">
+									<p style="margin: 0;">
+										<a href="<?php echo esc_url( $help_url ); ?>" target="_blank"><?php esc_html_e( 'Get your credentials here', 'nonprofit-manager' ); ?> &rarr;</a>
+									</p>
+								</div>
+								<?php
+							}
+						}
+						?>
+						<table class="form-table" style="margin-top: 15px;">
+							<tr>
+								<th><label for="npmp_aws_region"><?php esc_html_e( 'AWS Region', 'nonprofit-manager' ); ?></label></th>
+								<td>
+									<select name="npmp_aws_region" id="npmp_aws_region" class="regular-text">
+										<?php foreach ( $aws_regions as $region_key => $region_name ) : ?>
+											<option value="<?php echo esc_attr( $region_key ); ?>" <?php selected( $settings['aws']['region'], $region_key ); ?>>
+												<?php echo esc_html( $region_name ); ?>
+											</option>
+										<?php endforeach; ?>
+									</select>
+									<p class="description"><?php esc_html_e( 'Select the AWS region where your SES service is configured.', 'nonprofit-manager' ); ?></p>
+								</td>
+							</tr>
+							<tr>
+								<th><label for="npmp_aws_ses_access_key"><?php esc_html_e( 'Access Key ID', 'nonprofit-manager' ); ?></label></th>
+								<td>
+									<input type="password" id="npmp_aws_ses_access_key" name="npmp_aws_ses_access_key" class="regular-text" autocomplete="new-password" placeholder="<?php echo get_option( 'npmp_aws_ses_access_key', '' ) ? '••••••••' : ''; ?>">
+									<p class="description"><?php esc_html_e( 'Enter your AWS Access Key ID. Leave blank to keep existing key.', 'nonprofit-manager' ); ?></p>
+								</td>
+							</tr>
+							<tr>
+								<th><label for="npmp_aws_ses_secret_key"><?php esc_html_e( 'Secret Access Key', 'nonprofit-manager' ); ?></label></th>
+								<td>
+									<input type="password" id="npmp_aws_ses_secret_key" name="npmp_aws_ses_secret_key" class="regular-text" autocomplete="new-password" placeholder="<?php echo get_option( 'npmp_aws_ses_secret_key', '' ) ? '••••••••' : ''; ?>">
+									<p class="description"><?php esc_html_e( 'Enter your AWS Secret Access Key. Leave blank to keep existing key.', 'nonprofit-manager' ); ?></p>
+								</td>
+							</tr>
+						</table>
+</div>
+
+					<!-- Brevo -->
+					<div class="npmp-provider-block npmp-provider-brevo" <?php echo 'brevo' === $settings['provider'] ? '' : 'style="display:none;"'; ?>>
+						<hr>
+						<h3 style="margin-top: 20px;"><?php esc_html_e( 'Brevo (Sendinblue) API Configuration', 'nonprofit-manager' ); ?></h3>
+						<?php
+						if ( function_exists( 'npmp_pro_get_provider_help' ) ) {
+							$help_url = npmp_pro_get_provider_help( 'brevo' );
+							if ( ! empty( $help_url ) ) {
+								?>
+								<div class="npmp-provider-help">
+									<p style="margin: 0;">
+										<a href="<?php echo esc_url( $help_url ); ?>" target="_blank"><?php esc_html_e( 'Get your credentials here', 'nonprofit-manager' ); ?> &rarr;</a>
+									</p>
+								</div>
+								<?php
+							}
+						}
+						?>
+						<table class="form-table" style="margin-top: 15px;">
+							<tr>
+								<th><label for="npmp_brevo_api_key"><?php esc_html_e( 'API Key', 'nonprofit-manager' ); ?></label></th>
+								<td>
+									<input type="password" id="npmp_brevo_api_key" name="npmp_brevo_api_key" class="regular-text" autocomplete="new-password" placeholder="<?php echo get_option( 'npmp_brevo_api_key', '' ) ? '••••••••' : ''; ?>">
+									<p class="description"><?php esc_html_e( 'Enter your Brevo v3 API key. Leave blank to keep existing key.', 'nonprofit-manager' ); ?></p>
+								</td>
+							</tr>
+						</table>
+</div>
+
+					<!-- SendGrid -->
+					<div class="npmp-provider-block npmp-provider-sendgrid" <?php echo 'sendgrid' === $settings['provider'] ? '' : 'style="display:none;"'; ?>>
+						<hr>
+						<h3 style="margin-top: 20px;"><?php esc_html_e( 'SendGrid API Configuration', 'nonprofit-manager' ); ?></h3>
+						<?php
+						if ( function_exists( 'npmp_pro_get_provider_help' ) ) {
+							$help_url = npmp_pro_get_provider_help( 'sendgrid' );
+							if ( ! empty( $help_url ) ) {
+								?>
+								<div class="npmp-provider-help">
+									<p style="margin: 0;">
+										<a href="<?php echo esc_url( $help_url ); ?>" target="_blank"><?php esc_html_e( 'Get your credentials here', 'nonprofit-manager' ); ?> &rarr;</a>
+									</p>
+								</div>
+								<?php
+							}
+						}
+						?>
+						<table class="form-table" style="margin-top: 15px;">
+							<tr>
+								<th><label for="npmp_sendgrid_api_key"><?php esc_html_e( 'API Key', 'nonprofit-manager' ); ?></label></th>
+								<td>
+									<input type="password" id="npmp_sendgrid_api_key" name="npmp_sendgrid_api_key" class="regular-text" autocomplete="new-password" placeholder="<?php echo get_option( 'npmp_sendgrid_api_key', '' ) ? '••••••••' : ''; ?>">
+									<p class="description"><?php esc_html_e( 'Enter your SendGrid API key with Mail Send permission. Leave blank to keep existing key.', 'nonprofit-manager' ); ?></p>
+								</td>
+							</tr>
+						</table>
+</div>
+
+					<!-- Mailgun -->
+					<div class="npmp-provider-block npmp-provider-mailgun" <?php echo 'mailgun' === $settings['provider'] ? '' : 'style="display:none;"'; ?>>
+						<hr>
+						<h3 style="margin-top: 20px;"><?php esc_html_e( 'Mailgun API Configuration', 'nonprofit-manager' ); ?></h3>
+						<?php
+						if ( function_exists( 'npmp_pro_get_provider_help' ) ) {
+							$help_url = npmp_pro_get_provider_help( 'mailgun' );
+							if ( ! empty( $help_url ) ) {
+								?>
+								<div class="npmp-provider-help">
+									<p style="margin: 0;">
+										<a href="<?php echo esc_url( $help_url ); ?>" target="_blank"><?php esc_html_e( 'Get your credentials here', 'nonprofit-manager' ); ?> &rarr;</a>
+									</p>
+								</div>
+								<?php
+							}
+						}
+						?>
+						<table class="form-table" style="margin-top: 15px;">
+							<tr>
+								<th><label for="npmp_mailgun_api_key"><?php esc_html_e( 'API Key', 'nonprofit-manager' ); ?></label></th>
+								<td>
+									<input type="password" id="npmp_mailgun_api_key" name="npmp_mailgun_api_key" class="regular-text" autocomplete="new-password" placeholder="<?php echo get_option( 'npmp_mailgun_api_key', '' ) ? '••••••••' : ''; ?>">
+									<p class="description"><?php esc_html_e( 'Enter your Mailgun API key. Leave blank to keep existing key.', 'nonprofit-manager' ); ?></p>
+								</td>
+							</tr>
+							<tr>
+								<th><label for="npmp_mailgun_domain"><?php esc_html_e( 'Domain', 'nonprofit-manager' ); ?></label></th>
+								<td>
+									<input type="text" id="npmp_mailgun_domain" name="npmp_mailgun_domain" class="regular-text" value="<?php echo esc_attr( get_option( 'npmp_mailgun_domain', '' ) ); ?>" placeholder="mg.yourdomain.com">
+									<p class="description"><?php esc_html_e( 'Enter your Mailgun sending domain.', 'nonprofit-manager' ); ?></p>
+								</td>
+							</tr>
+						</table>
+</div>
+
+					<!-- Postmark -->
+					<div class="npmp-provider-block npmp-provider-postmark" <?php echo 'postmark' === $settings['provider'] ? '' : 'style="display:none;"'; ?>>
+						<hr>
+						<h3 style="margin-top: 20px;"><?php esc_html_e( 'Postmark API Configuration', 'nonprofit-manager' ); ?></h3>
+						<?php
+						if ( function_exists( 'npmp_pro_get_provider_help' ) ) {
+							$help_url = npmp_pro_get_provider_help( 'postmark' );
+							if ( ! empty( $help_url ) ) {
+								?>
+								<div class="npmp-provider-help">
+									<p style="margin: 0;">
+										<a href="<?php echo esc_url( $help_url ); ?>" target="_blank"><?php esc_html_e( 'Get your credentials here', 'nonprofit-manager' ); ?> &rarr;</a>
+									</p>
+								</div>
+								<?php
+							}
+						}
+						?>
+						<table class="form-table" style="margin-top: 15px;">
+							<tr>
+								<th><label for="npmp_postmark_api_key"><?php esc_html_e( 'Server API Token', 'nonprofit-manager' ); ?></label></th>
+								<td>
+									<input type="password" id="npmp_postmark_api_key" name="npmp_postmark_api_key" class="regular-text" autocomplete="new-password" placeholder="<?php echo get_option( 'npmp_postmark_api_key', '' ) ? '••••••••' : ''; ?>">
+									<p class="description"><?php esc_html_e( 'Enter your Postmark Server API Token. Leave blank to keep existing token.', 'nonprofit-manager' ); ?></p>
+								</td>
+							</tr>
+						</table>
+</div>
+
+					<!-- SparkPost -->
+					<div class="npmp-provider-block npmp-provider-sparkpost" <?php echo 'sparkpost' === $settings['provider'] ? '' : 'style="display:none;"'; ?>>
+						<hr>
+						<h3 style="margin-top: 20px;"><?php esc_html_e( 'SparkPost API Configuration', 'nonprofit-manager' ); ?></h3>
+						<?php
+						if ( function_exists( 'npmp_pro_get_provider_help' ) ) {
+							$help_url = npmp_pro_get_provider_help( 'sparkpost' );
+							if ( ! empty( $help_url ) ) {
+								?>
+								<div class="npmp-provider-help">
+									<p style="margin: 0;">
+										<a href="<?php echo esc_url( $help_url ); ?>" target="_blank"><?php esc_html_e( 'Get your credentials here', 'nonprofit-manager' ); ?> &rarr;</a>
+									</p>
+								</div>
+								<?php
+							}
+						}
+						?>
+						<table class="form-table" style="margin-top: 15px;">
+							<tr>
+								<th><label for="npmp_sparkpost_api_key"><?php esc_html_e( 'API Key', 'nonprofit-manager' ); ?></label></th>
+								<td>
+									<input type="password" id="npmp_sparkpost_api_key" name="npmp_sparkpost_api_key" class="regular-text" autocomplete="new-password" placeholder="<?php echo get_option( 'npmp_sparkpost_api_key', '' ) ? '••••••••' : ''; ?>">
+									<p class="description"><?php esc_html_e( 'Enter your SparkPost API key with Transmissions permission. Leave blank to keep existing key.', 'nonprofit-manager' ); ?></p>
+								</td>
+							</tr>
+						</table>
+</div>
+				<?php endif; ?>
+
+				<?php submit_button( __( 'Save Email Settings', 'nonprofit-manager' ), 'primary', 'submit', false ); ?>
+			</div>
+		</form>
+
+		<!-- Test Email Section -->
+		<div class="npmp-email-card">
+			<h2><?php esc_html_e( 'Send Test Email', 'nonprofit-manager' ); ?></h2>
+			<p><?php esc_html_e( 'Send a test email to verify your settings are working correctly.', 'nonprofit-manager' ); ?></p>
+
+			<?php echo wp_kses_post( $test_result ); ?>
+
+			<form method="post">
+				<?php wp_nonce_field( 'npmp_test_email', 'npmp_test_email_nonce' ); ?>
+				<table class="form-table">
+					<tr>
+						<th><label for="npmp_test_email"><?php esc_html_e( 'Recipient Email', 'nonprofit-manager' ); ?></label></th>
+						<td>
+							<input type="email" id="npmp_test_email" name="npmp_test_email" class="regular-text" value="<?php echo esc_attr( wp_get_current_user()->user_email ); ?>" required>
+						</td>
+					</tr>
+					<tr>
+						<th><label for="npmp_test_subject"><?php esc_html_e( 'Subject', 'nonprofit-manager' ); ?></label></th>
+						<td>
+							<input type="text" id="npmp_test_subject" name="npmp_test_subject" class="regular-text" value="<?php echo esc_attr__( 'Test Email from Nonprofit Manager', 'nonprofit-manager' ); ?>" required>
+						</td>
+					</tr>
+					<tr>
+						<th><label for="npmp_test_message"><?php esc_html_e( 'Message', 'nonprofit-manager' ); ?></label></th>
+						<td>
+							<textarea id="npmp_test_message" name="npmp_test_message" rows="4" class="large-text" required><?php echo esc_textarea( __( "This is a test email sent from Nonprofit Manager.\n\nIf you're receiving this, your email settings are working correctly!", 'nonprofit-manager' ) ); ?></textarea>
+						</td>
+					</tr>
+				</table>
+				<?php submit_button( __( 'Send Test Email', 'nonprofit-manager' ), 'secondary' ); ?>
+			</form>
+		</div>
+
+		<script>
+		jQuery(document).ready(function($) {
+			$('#npmp_email_provider').on('change', function() {
+				var provider = $(this).val();
+				$('.npmp-provider-block').hide();
+
+				if (provider === 'wordpress') {
+					$('.npmp-provider-wordpress').show();
+				} else if (provider === 'smtp') {
+					$('.npmp-provider-smtp').show();
+				} else {
+					// Show provider-specific API configuration
+					$('.npmp-provider-' + provider).show();
+				}
+			});
+		});
+		</script>
+	</div>
+	<?php
 }
-
-/* ========================================================================
- *  Member-manager class (shared across admin pages)
- * ======================================================================== */
 class NPMP_Member_Manager {
 
 	private static $instance = null;
@@ -1254,6 +1547,32 @@ class NPMP_Member_Manager {
 		}
 
 		return $stats;
+	}
+
+	/**
+	 * Count members by tier/level.
+	 *
+	 * @param string $tier Tier name.
+	 * @return int
+	 */
+	public function count_members_by_tier( $tier ) {
+		$args = array(
+			'post_type'      => 'npmp_contact',
+			'post_status'    => 'publish',
+			'posts_per_page' => -1,
+			'fields'         => 'ids',
+			'no_found_rows'  => false,
+			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Required for filtering by membership level.
+			'meta_query'     => array(
+				array(
+					'key'   => 'npmp_membership_level',
+					'value' => $tier,
+				),
+			),
+		);
+
+		$query = new WP_Query( $args );
+		return (int) $query->found_posts;
 	}
 
 	/**

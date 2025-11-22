@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Nonprofit Manager
  * Description: Manage memberships, donations, newsletters and events from one plugin.
- * Version: 1.0.0
+ * Version: 1.1
  * Author: Eric Rosenberg
  * License: GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -14,7 +14,11 @@ defined( 'ABSPATH' ) || exit;
 /* -------------------------------------------------------------------------
  * Core components (always loaded)
  * ---------------------------------------------------------------------- */
+require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-version.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-admin-helpers.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-setup-wizard.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-admin-settings.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-general-settings.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-scripts.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-blocks.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/activation-hooks.php';
@@ -22,6 +26,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-captcha.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-content-types.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/email/helpers.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/email/smtp.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-dashboard-widgets.php';
 
 /* -------------------------------------------------------------------------
  * Feature flags
@@ -77,6 +82,9 @@ add_action(
 
 		add_submenu_page( 'npmp_main', 'Overview', 'Overview', 'manage_options', 'npmp_main', 'npmp_render_main_plugin_page' );
 
+		/* General Settings - Always available */
+		add_submenu_page( 'npmp_main', 'General Settings', 'General Settings', 'manage_options', 'npmp_general_settings', 'npmp_render_general_settings_page' );
+
 		/* Membership */
 		if ( ! empty( $npmp_features['members'] ) ) {
 
@@ -108,6 +116,7 @@ add_action(
 		/* Donations */
 		if ( ! empty( $npmp_features['donations'] ) ) {
 			add_menu_page( 'Donations', 'Donations', 'manage_options', 'npmp_donations_group', 'npmp_render_donations_dashboard', 'dashicons-money-alt', 3.2 );
+			add_submenu_page( 'npmp_donations_group', 'Donation Settings', 'Donation Settings', 'manage_options', 'npmp_donation_settings', 'npmp_render_donation_settings_page' );
 			add_submenu_page( 'npmp_donations_group', 'Payment Settings', 'Payment Settings', 'manage_options', 'npmp_payment_settings', 'npmp_render_payment_settings_page' );
 		}
 

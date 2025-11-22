@@ -29,6 +29,9 @@ function npmp_run_plugin_activation_tasks() {
 	npmp_initialize_default_newsletter_settings();
 	npmp_schedule_newsletter_cron();
 
+	// Set transient to trigger setup wizard redirect
+	set_transient( 'npmp_activation_redirect', true, 30 );
+
 	$features = get_option(
 		'npmp_enabled_features',
 		array(

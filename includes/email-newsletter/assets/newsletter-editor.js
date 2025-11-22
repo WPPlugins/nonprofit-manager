@@ -1,6 +1,9 @@
 /* global ajaxurl */
 jQuery(function ($) {
     const $levelInputs = $('.npmp-newsletter-level');
+    const $allCheckbox = $('.npmp-newsletter-all');
+    const $specificCheckboxes = $('.npmp-newsletter-specific');
+    const $specificLevelsContainer = $('.npmp-newsletter-specific-levels');
     const $preheader = $('#npmp-newsletter-preheader');
     const $audienceLabel = $('.npmp-newsletter-audience-label');
 
@@ -18,13 +21,13 @@ jQuery(function ($) {
 
         const payload = gatherAudience();
 
-        if (!payload.levels.length) {
+        if (!payload.levels.length || payload.levels.includes('__all__')) {
             $audienceLabel.text($audienceLabel.data('default') || '');
             return;
         }
 
         const names = [];
-        $levelInputs.filter(':checked').each(function () {
+        $levelInputs.filter(':checked').not('.npmp-newsletter-all').each(function () {
             const label = $(this).data('label');
             if (label) {
                 names.push(label);
@@ -33,6 +36,28 @@ jQuery(function ($) {
 
         $audienceLabel.text(names.join(', '));
     };
+
+    // Handle "All Members" checkbox interaction
+    $allCheckbox.on('change', function() {
+        if ($(this).is(':checked')) {
+            // Disable and uncheck specific level checkboxes
+            $specificCheckboxes.prop('checked', false).prop('disabled', true);
+            $specificLevelsContainer.css({'opacity': '0.5', 'pointer-events': 'none'});
+        } else {
+            // Enable specific level checkboxes
+            $specificCheckboxes.prop('disabled', false);
+            $specificLevelsContainer.css({'opacity': '1', 'pointer-events': 'auto'});
+        }
+        updateAudienceLabel();
+    });
+
+    // If any specific checkbox is clicked, uncheck "All Members"
+    $specificCheckboxes.on('change', function() {
+        if ($(this).is(':checked')) {
+            $allCheckbox.prop('checked', false);
+        }
+        updateAudienceLabel();
+    });
 
     $levelInputs.on('change', updateAudienceLabel);
     updateAudienceLabel();

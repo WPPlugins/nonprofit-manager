@@ -31,12 +31,17 @@ class NPMP_Newsletter_Manager {
 			return __( 'All subscribed members', 'nonprofit-manager' );
 		}
 
+		// Check if "__all__" is explicitly selected
+		if ( in_array( '__all__', $levels, true ) ) {
+			return __( 'All subscribed members', 'nonprofit-manager' );
+		}
+
 		$labels = array();
 		foreach ( $levels as $level ) {
 			$level = sanitize_text_field( $level );
 			if ( '__none__' === $level ) {
 				$labels[] = __( 'Members without a level', 'nonprofit-manager' );
-			} elseif ( '' !== $level ) {
+			} elseif ( '__all__' !== $level && '' !== $level ) {
 				$labels[] = $level;
 			}
 		}
@@ -211,6 +216,19 @@ class NPMP_Newsletter_Manager {
 
 			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Use core 'the_content' filters so newsletter blocks/shortcodes render correctly.
 			$content = apply_filters( 'the_content', $post->post_content );
+
+		// Apply newsletter template if configured
+		$selected_template = get_post_meta( $newsletter_id, '_npmp_newsletter_template', true );
+		if ( function_exists( 'npmp_apply_newsletter_template' ) && $selected_template !== 'none' ) {
+			if ( empty( $selected_template ) || '' === $selected_template ) {
+				// Use default template
+				$content = npmp_apply_newsletter_template( $content );
+			} elseif ( is_numeric( $selected_template ) ) {
+				// Use specific template
+				$content = npmp_apply_newsletter_template( $content, absint( $selected_template ) );
+			}
+		}
+
 		$preheader = trim( (string) get_post_meta( $newsletter_id, '_npmp_newsletter_preheader', true ) );
 		if ( '' !== $preheader ) {
 			$hidden  = esc_html( $preheader ) . str_repeat( '&nbsp;', 10 );
@@ -276,6 +294,9 @@ class NPMP_Newsletter_Manager {
 		}
 		$levels = array_map( 'sanitize_text_field', $levels );
 
+		// Check if "__all__" is explicitly selected
+		$send_to_all = in_array( '__all__', $levels, true );
+
 		if ( class_exists( 'NPMP_Member_Manager' ) ) {
 			$manager    = NPMP_Member_Manager::get_instance();
 			$recipients = array();
@@ -294,7 +315,7 @@ class NPMP_Newsletter_Manager {
 				);
 			};
 
-			if ( empty( $levels ) ) {
+			if ( empty( $levels ) || $send_to_all ) {
 				$members = $manager->get_members(
 					array(
 						'per_page' => -1,

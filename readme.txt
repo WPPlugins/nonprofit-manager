@@ -1,129 +1,132 @@
 === Nonprofit Manager ===
-Contributors: eric1985  
-Tags: nonprofit, donation, members, email, newsletters  
-Requires at least: 6.0  
-Tested up to: 6.8
-Requires PHP: 7.4  
-Stable tag: 1.0.0
-License: GPLv2 or later  
-License URI: https://www.gnu.org/licenses/gpl-2.0.html  
+Contributors: eric1985
+Tags: nonprofit, donations, membership, email, events
+Requires at least: 6.0
+Tested up to: 6.7
+Stable tag: 1.1
+Requires PHP: 7.4
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-A full-featured plugin for nonprofits to manage members, emails, donations, and events.
+Comprehensive nonprofit management solution for memberships, donations, newsletters, and events.
 
 == Description ==
 
-Nonprofit Manager helps your organization grow, engage, and raise funds with tools tailored for nonprofits.
+Nonprofit Manager is an all-in-one solution designed to help nonprofit organizations manage their operations directly from WordPress. Whether you're running a small community organization or a larger nonprofit, this plugin provides the essential tools you need to succeed.
+
+**Core Features:**
+
+* **Membership Management** - Track members, manage membership levels, and keep your community organized
+* **Donation Processing** - Accept one-time and recurring donations with popular payment gateways
+* **Email Newsletters** - Create and send beautiful email campaigns with Gutenberg block editor
+* **Event Calendar** - Manage and promote nonprofit events with an integrated calendar
+* **Contact Forms** - Customizable membership signup and donation forms
+* **CAPTCHA Protection** - Support for Cloudflare Turnstile and Google reCAPTCHA
+
+**Email Newsletter Features:**
+
+* Gutenberg-powered email template builder
+* Reusable email headers and footers
+* Newsletter templates with [email_content] placeholder
+* Send test emails before publishing
+* Email tracking (opens and clicks)
+* Rate limiting to prevent server overload
+* CAN-SPAM compliance footer
+
+**Payment Gateways:**
+
+* PayPal (Email Link & Smart Button SDK)
+* Venmo
+* Stripe (Pro)
+* Recurring donations (Pro)
+
+**Pro Features:**
+
+Upgrade to Nonprofit Manager Pro for advanced capabilities:
+
+* Advanced reporting and analytics
+* Recurring donation management
+* Custom member fields
+* Email automation workflows
+* Advanced member segmentation
+* Priority support
 
 == Installation ==
 
-1. Upload the plugin to your `/wp-content/plugins/` directory.
-2. Activate via Plugins > Installed Plugins.
-3. Navigate to the "Nonprofit Manager" section in your dashboard.
-
-== Setup ==
-
-- Configure **Transactional Email** under Nonprofit Manager > Email Settings.
-- Connect **Payment Gateways** under Nonprofit Manager > Payment Settings.
-- Use shortcodes to embed forms:
-  - `[npmp_email_signup]`
-  - `[npmp_email_unsubscribe]`
-  - `[npmp_donation_form]`
-  - `[npmp_volunteer_form]`
-  - `[npmp_event_rsvp]`
-  - `[npmp_member_directory]`
-
-== Gutenberg Email Composer ==
-
-Use the "Email Composer" block to create and queue messages directly in the block editor.
-
-== Security Notes ==
-
-- All inputs are sanitized and validated.
-- Sensitive keys stored securely in the `wp_options` table.
-- Background tasks like email delivery run safely via WP-Cron.
-
-== External Services ==
-
-This plugin may connect to external services depending on your configuration:
-
-= Cloudflare Turnstile =
-
-**What it does:** Provides CAPTCHA-style bot protection on public-facing forms using Cloudflare's Turnstile service.
-
-**Data transmitted:**
-- When a protected form is viewed: Turnstile's JavaScript widget loads from Cloudflare's CDN at `challenges.cloudflare.com`.
-- When the form is submitted: the Turnstile response token, the visitor's IP address (if available), and your configured Turnstile site/secret keys are sent to Cloudflare's verification endpoint to validate the interaction.
-
-**When it's used:**
-- Only if you select Turnstile as the CAPTCHA provider and supply valid site/secret keys.
-- Only on forms where you enable bot protection inside the plugin settings.
-
-**Service provider:**
-- [Cloudflare Terms of Service](https://www.cloudflare.com/terms/)
-- [Cloudflare Privacy Policy](https://www.cloudflare.com/privacypolicy/)
-
-= PayPal Payment Gateway =
-
-**What it does:** Allows your nonprofit to accept donations via PayPal.
-
-**Data transmitted:**
-- When the donation form is loaded: PayPal SDK is loaded from PayPal's servers
-- When a donation is processed: Donor's email and donation amount are sent to PayPal for payment processing
-- The PayPal Client ID (configured in your settings) is used to identify your PayPal business account
-
-**When it's used:**
-- Only when you enable the PayPal payment gateway in the plugin settings
-- Only on pages where the donation form appears
-
-**Service provider:**
-- [PayPal Terms of Service](https://www.paypal.com/us/webapps/mpp/ua/servicedescription-full)
-- [PayPal Privacy Policy](https://www.paypal.com/us/legalhub/privacy-full)
-
-No data is sent to PayPal until the user actively initiates a donation.
-
-= Amazon SES (optional email delivery) =
-
-**What it does:** Sends transactional and marketing emails through Amazon Simple Email Service (SES) via SMTP.
-
-**Data transmitted:**
-- When SES is selected as the email provider: the SMTP username, password, and selected AWS region are stored in WordPress options and used to authenticate with Amazon's SMTP endpoint (`email-smtp.<region>.amazonaws.com`).
-- Whenever an email is sent: recipient addresses, sender information, subject lines, email content, and metadata required by the SMTP protocol are transmitted to Amazon SES for delivery.
-
-**When it's used:**
-- Only if you choose "Amazon SES (SMTP credentials)" in Email Settings and provide valid SES credentials.
-
-**Service provider:**
-- [AWS Service Terms](https://aws.amazon.com/service-terms/)
-- [AWS Privacy Notice](https://aws.amazon.com/privacy/)
+1. Upload the plugin files to `/wp-content/plugins/nonprofit-manager/`
+2. Activate the plugin through the 'Plugins' screen in WordPress
+3. Run the setup wizard to configure your organization details
+4. Enable the features you need (Memberships, Donations, Newsletters, Events)
+5. Configure payment gateways and email settings
 
 == Frequently Asked Questions ==
 
-**Can I use my own email service?**  
-Yes! You can choose any SMTP mailer, and more service integreations are planned.
+= Is this plugin free? =
 
-**Can I customize the donation form?**  
-Yes, form text, labels, payment methods, and minimums are all editable.
+Yes! The core plugin is completely free. We also offer a Pro version with advanced features for organizations that need more capabilities.
+
+= Which payment gateways are supported? =
+
+The free version supports PayPal and Venmo. The Pro version adds Stripe with recurring donation support.
+
+= Can I send email newsletters? =
+
+Yes! The plugin includes a powerful newsletter system with Gutenberg block editor, templates, and tracking capabilities.
+
+= Does it work with my theme? =
+
+Nonprofit Manager is designed to work with any properly coded WordPress theme. Forms and shortcodes adapt to your theme's styling.
+
+= Where can I get support? =
+
+Free support is available through the WordPress.org support forums. Pro customers receive priority support via email.
 
 == Screenshots ==
 
-1. Email composer using Gutenberg.
-2. Member management dashboard.
-3. Donation settings with PayPal.
+1. Dashboard overview showing membership and donation statistics
+2. Member management interface with filtering and bulk actions
+3. Email newsletter editor with Gutenberg blocks
+4. Newsletter template builder with header/footer support
+5. Donation form with PayPal and Venmo options
+6. Event calendar management interface
+7. Payment gateway settings
 
 == Changelog ==
 
+= 1.1 =
+* Added: Newsletter template system with Gutenberg editor
+* Added: "Send to All Members" option for newsletters
+* Added: Version mismatch warning for Pro users
+* Added: Admin helper functions for consistent UI
+* Improved: Security - verified all nonce checks and sanitization
+* Improved: Performance - optimized member counting queries
+* Improved: UI consistency across all admin pages
+* Fixed: Newsletter audience selection and tracking
+* Fixed: PayPal button rendering issues
+
+= 1.0.2 =
+* Fixed: AWS SES validation for email delivery
+* Fixed: PayPal/Venmo button display issues
+* Fixed: Dashboard widget member counts
+* Improved: Email delivery error handling
+
+= 1.0.1 =
+* Fixed: Activation hooks for better compatibility
+* Improved: Setup wizard flow
+* Added: Better error messages for payment processing
+
 = 1.0.0 =
-* Initial release of Nonprofit Manager.
+* Initial release
+* Membership management system
+* Donation processing (PayPal, Venmo)
+* Basic email newsletter functionality
+* Event calendar
+* Setup wizard
 
 == Upgrade Notice ==
 
+= 1.1 =
+Major update with newsletter templates, improved security, and better UI consistency. Recommended for all users.
+
 = 1.0.0 =
-First public release. Includes email composer, donation support, member tools, and block-based forms.
-
-== License ==
-
-This plugin is licensed under the GPLv2 or later. You are free to use, modify, and redistribute it under the terms of that license.
-
-== Author ==
-
-Eric Rosenberg - [https://ericrosenberg.com](https://ericrosenberg.com)
+Initial release of Nonprofit Manager.

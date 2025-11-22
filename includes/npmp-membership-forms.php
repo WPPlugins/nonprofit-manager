@@ -40,9 +40,7 @@ function npmp_get_membership_form_settings( $refresh = false ) {
 }
 
 function npmp_render_membership_forms_page() {
-	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_die( esc_html__( 'You do not have permission to access this page.', 'nonprofit-manager' ) );
-	}
+	npmp_verify_admin_access();
 
 	$option_key = 'npmp_membership_form_settings';
 	$defaults   = npmp_membership_form_default_settings();
@@ -70,13 +68,17 @@ function npmp_render_membership_forms_page() {
 		}
 		update_option( $option_key, $settings );
 		$settings = npmp_get_membership_form_settings( true );
-		$message = '<div class="updated notice is-dismissible"><p>' . esc_html__( 'Settings saved.', 'nonprofit-manager' ) . '</p></div>';
+		$message = __( 'Settings saved.', 'nonprofit-manager' );
 	}
 
 	/* ---------- Render ---------- */
-	echo '<div class="wrap"><h1>' . esc_html__( 'Membership Signup & Unsubscribe Forms', 'nonprofit-manager' ) . '</h1>';
+	npmp_admin_page_header(
+		__( 'Membership Signup & Unsubscribe Forms', 'nonprofit-manager' ),
+		__( 'Configure the text and appearance of your membership signup and unsubscribe forms.', 'nonprofit-manager' )
+	);
+
 	if ( $message ) {
-		echo wp_kses_post( $message );
+		npmp_admin_notice_success( $message );
 	}
 
 	$field = static function ( $id, $label, $type = 'text' ) use ( $settings ) {
@@ -137,7 +139,8 @@ function npmp_render_membership_forms_page() {
 	echo '</table>';
 
 	submit_button( esc_html__( 'Save Changes', 'nonprofit-manager' ) );
-	echo '</form></div>';
+	echo '</form>';
+	npmp_admin_page_footer();
 }
 
 /**

@@ -5,11 +5,8 @@ if (!defined('ABSPATH')) exit;
 
 if (!function_exists('npmp_render_email_delivery_page')) {
     function npmp_render_email_delivery_page() {
-        // Check user permission
-        if (!current_user_can('manage_options')) {
-            wp_die(esc_html__('You do not have sufficient permissions to access this page.', 'nonprofit-manager'));
-        }
-        
+        npmp_verify_admin_access();
+
         $message = '';
         $debug_output = '';
 

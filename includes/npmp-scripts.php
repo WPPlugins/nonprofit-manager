@@ -53,8 +53,8 @@ function npmp_register_frontend_scripts() {
 	$paypal_method  = get_option( 'npmp_paypal_method', 'sdk' );
 
 	if ( $paypal_enabled && 'sdk' === $paypal_method ) {
-		$client_id = rawurlencode( (string) get_option( 'npmp_paypal_client_id', '' ) );
 		$mode      = get_option( 'npmp_paypal_mode', 'live' );
+		$client_id = rawurlencode( (string) ( 'sandbox' === $mode ? get_option( 'npmp_paypal_sandbox_client_id', '' ) : get_option( 'npmp_paypal_live_client_id', '' ) ) );
 		$sdk_url   = 'https://www.paypal.com/sdk/js?client-id=' . $client_id . '&currency=USD';
 
 		if ( 'sandbox' === $mode ) {

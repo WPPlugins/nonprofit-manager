@@ -189,45 +189,84 @@ function npmp_render_membership_dashboard() {
 		echo '<div class="notice notice-success"><p>' . esc_html__( 'Segment removed.', 'nonprofit-manager' ) . '</p></div>';
 	}
 
+	// Get tier counts
+	$tier_counts = array();
+	if ( ! empty( $levels ) ) {
+		foreach ( $levels as $tier ) {
+			$tier_counts[ $tier ] = $member_manager->count_members_by_tier( $tier );
+		}
+	}
+
 	echo '<div class="wrap">';
-	echo '<h1>' . esc_html__( 'Constituent Relationship Manager', 'nonprofit-manager' ) . '</h1>';
+	echo '<h1>' . esc_html__( 'Membership Dashboard', 'nonprofit-manager' ) . '</h1>';
+	echo '<p>' . esc_html__( 'Track and manage your members, donors, and contacts in one centralized location.', 'nonprofit-manager' ) . '</p>';
 
-	echo '<h2>' . esc_html__( 'Snapshot', 'nonprofit-manager' ) . '</h2>';
-	echo '<table class="widefat striped" style="max-width:640px">';
-	echo '<thead><tr><th>' . esc_html__( 'Metric', 'nonprofit-manager' ) . '</th><th>' . esc_html__( 'Value', 'nonprofit-manager' ) . '</th></tr></thead><tbody>';
-	echo '<tr><td>' . esc_html__( 'Total contacts', 'nonprofit-manager' ) . '</td><td><strong>' . esc_html( number_format_i18n( $total_contacts ) ) . '</strong></td></tr>';
-	echo '<tr><td>' . esc_html__( 'Contacts with donations', 'nonprofit-manager' ) . '</td><td>' . esc_html( number_format_i18n( $donor_count ) ) . '</td></tr>';
-	echo '<tr><td>' . esc_html__( 'Lifetime donations recorded', 'nonprofit-manager' ) . '</td><td>' . esc_html( number_format_i18n( $total_activity ) ) . '</td></tr>';
-	echo '<tr><td>' . esc_html__( 'Lifetime donation value', 'nonprofit-manager' ) . '</td><td>' . esc_html( npmp_crm_format_currency( $total_donations ) ) . '</td></tr>';
-	echo '<tr><td>' . esc_html__( 'Donations in the last 30 days', 'nonprofit-manager' ) . '</td><td>' . esc_html( npmp_crm_format_currency( $recent_amount ) ) . '</td></tr>';
-	echo '</tbody></table>';
+	echo '<p><a class="button button-primary" href="' . esc_url( admin_url( 'admin.php?page=npmp_members' ) ) . '">' . esc_html__( 'View All Members', 'nonprofit-manager' ) . '</a> ';
+	echo '<a class="button" href="' . esc_url( admin_url( 'admin.php?page=npmp_membership_forms' ) ) . '">' . esc_html__( 'Membership Forms', 'nonprofit-manager' ) . '</a></p>';
 
-	echo '<h2>' . esc_html__( 'Status Breakdown', 'nonprofit-manager' ) . '</h2>';
-	echo '<table class="widefat striped" style="max-width:480px">';
-	echo '<thead><tr><th>' . esc_html__( 'Status', 'nonprofit-manager' ) . '</th><th style="text-align:right">' . esc_html__( 'Contacts', 'nonprofit-manager' ) . '</th><th style="text-align:right">' . esc_html__( 'Link', 'nonprofit-manager' ) . '</th></tr></thead><tbody>';
+	// Membership Overview Card
+	echo '<div class="card" style="max-width:900px; margin-top: 20px;">';
+	echo '<h2 class="title">' . esc_html__( 'Membership Overview', 'nonprofit-manager' ) . '</h2>';
+	echo '<table class="widefat striped">';
+	echo '<thead><tr><th>' . esc_html__( 'Metric', 'nonprofit-manager' ) . '</th><th style="text-align:right">' . esc_html__( 'Count', 'nonprofit-manager' ) . '</th></tr></thead><tbody>';
+	echo '<tr><td><strong>' . esc_html__( 'Total Members', 'nonprofit-manager' ) . '</strong></td><td style="text-align:right"><strong>' . esc_html( number_format_i18n( $total_contacts ) ) . '</strong></td></tr>';
+
+	// Show breakdown by tier if tiers exist
+	if ( ! empty( $levels ) && ! empty( $tier_counts ) ) {
+		foreach ( $tier_counts as $tier => $count ) {
+			$tier_url = add_query_arg(
+				array(
+					'page'  => 'npmp_members',
+					'level' => rawurlencode( $tier ),
+				),
+				admin_url( 'admin.php' )
+			);
+			echo '<tr><td>&nbsp;&nbsp;&nbsp;' . esc_html( $tier ) . '</td><td style="text-align:right"><a href="' . esc_url( $tier_url ) . '">' . esc_html( number_format_i18n( $count ) ) . '</a></td></tr>';
+		}
+	}
+
+	// Status breakdown
 	foreach ( $available_status as $status_key => $label ) {
 		$total = isset( $status_counts[ $status_key ] ) ? (int) $status_counts[ $status_key ] : 0;
-		$url   = add_query_arg(
-			array(
-				'page'   => 'npmp_members',
-				'status' => $status_key,
-			),
-			admin_url( 'admin.php' )
-		);
-		echo '<tr><td>' . esc_html( $label ) . '</td><td style="text-align:right">' . esc_html( number_format_i18n( $total ) ) . '</td><td style="text-align:right"><a href="' . esc_url( $url ) . '">' . esc_html__( 'View', 'nonprofit-manager' ) . '</a></td></tr>';
+		if ( $total > 0 || 'active' === $status_key ) { // Always show active, others only if > 0
+			$url = add_query_arg(
+				array(
+					'page'   => 'npmp_members',
+					'status' => $status_key,
+				),
+				admin_url( 'admin.php' )
+			);
+			echo '<tr><td>' . esc_html( $label ) . ' ' . esc_html__( 'Members', 'nonprofit-manager' ) . '</td><td style="text-align:right"><a href="' . esc_url( $url ) . '">' . esc_html( number_format_i18n( $total ) ) . '</a></td></tr>';
+		}
 	}
-	echo '</tbody></table>';
 
-	echo '<h2>' . esc_html__( 'Recent Donors', 'nonprofit-manager' ) . '</h2>';
+	echo '<tr><td>' . esc_html__( 'Members with Donations', 'nonprofit-manager' ) . '</td><td style="text-align:right">' . esc_html( number_format_i18n( $donor_count ) ) . '</td></tr>';
+	echo '</tbody></table>';
+	echo '</div>';
+
+	// Financial Overview Card
+	echo '<div class="card" style="max-width:900px; margin-top: 20px;">';
+	echo '<h2 class="title">' . esc_html__( 'Financial Overview', 'nonprofit-manager' ) . '</h2>';
+	echo '<table class="widefat striped">';
+	echo '<thead><tr><th>' . esc_html__( 'Metric', 'nonprofit-manager' ) . '</th><th style="text-align:right">' . esc_html__( 'Value', 'nonprofit-manager' ) . '</th></tr></thead><tbody>';
+	echo '<tr><td>' . esc_html__( 'Lifetime Donations Recorded', 'nonprofit-manager' ) . '</td><td style="text-align:right">' . esc_html( number_format_i18n( $total_activity ) ) . '</td></tr>';
+	echo '<tr><td>' . esc_html__( 'Lifetime Donation Value', 'nonprofit-manager' ) . '</td><td style="text-align:right"><strong>' . esc_html( npmp_crm_format_currency( $total_donations ) ) . '</strong></td></tr>';
+	echo '<tr><td>' . esc_html__( 'Donations in Last 30 Days', 'nonprofit-manager' ) . '</td><td style="text-align:right">' . esc_html( npmp_crm_format_currency( $recent_amount ) ) . '</td></tr>';
+	echo '</tbody></table>';
+	echo '</div>';
+
+	// Recent Donors Card
+	echo '<div class="card" style="max-width:900px; margin-top: 20px;">';
+	echo '<h2 class="title">' . esc_html__( 'Recent Donors', 'nonprofit-manager' ) . '</h2>';
 	if ( $recent_donors ) {
-		echo '<table class="widefat striped" style="max-width:720px">';
+		echo '<table class="widefat striped">';
 		echo '<thead><tr><th>' . esc_html__( 'Name', 'nonprofit-manager' ) . '</th><th>' . esc_html__( 'Email', 'nonprofit-manager' ) . '</th><th>' . esc_html__( 'Last Donation', 'nonprofit-manager' ) . '</th><th style="text-align:right">' . esc_html__( 'Lifetime Value', 'nonprofit-manager' ) . '</th></tr></thead><tbody>';
 		foreach ( $recent_donors as $donor ) {
 			$view_url = add_query_arg(
 				array(
-					'page' => 'npmp_members',
+					'page'   => 'npmp_members',
 					'action' => 'view',
-					'id' => $donor->id,
+					'id'     => $donor->id,
 				),
 				admin_url( 'admin.php' )
 			);
@@ -241,20 +280,27 @@ function npmp_render_membership_dashboard() {
 	} else {
 		echo '<p>' . esc_html__( 'No donations recorded yet.', 'nonprofit-manager' ) . '</p>';
 	}
+	echo '</div>';
 
-	echo '<h2 style="margin-top:2em;">' . esc_html__( 'Custom Segments', 'nonprofit-manager' ) . '</h2>';
-	echo '<p>' . esc_html__( 'Use segments to group contacts by affinity, committee, or outreach track. These values are optional and can be assigned when editing a contact.', 'nonprofit-manager' ) . '</p>';
-	echo '<form method="post" style="margin-bottom:2em;">';
+	// Membership Tiers/Levels Management Card
+	echo '<div class="card" style="max-width:900px; margin-top: 20px;">';
+	echo '<h2 class="title">' . esc_html__( 'Membership Tiers', 'nonprofit-manager' ) . '</h2>';
+	echo '<p>' . esc_html__( 'Create membership tiers to organize your members by level, affinity, or committee. These tiers can be assigned when adding or editing a member.', 'nonprofit-manager' ) . '</p>';
+
+	echo '<form method="post" style="margin: 20px 0;">';
 	wp_nonce_field( 'npmp_levels' );
-	echo '<input type="text" name="new_level" placeholder="' . esc_attr__( 'Add a new segment label', 'nonprofit-manager' ) . '" required>';
-	submit_button( __( 'Add Segment', 'nonprofit-manager' ), 'secondary', 'add_level', false );
+	echo '<input type="text" name="new_level" placeholder="' . esc_attr__( 'Enter tier name (e.g., Gold, Silver, Bronze)', 'nonprofit-manager' ) . '" required style="width: 300px; margin-right: 10px;">';
+	submit_button( __( 'Add Tier', 'nonprofit-manager' ), 'secondary', 'add_level', false );
 	echo '</form>';
 
 	if ( $levels ) {
-		echo '<table class="widefat fixed striped" style="max-width:400px">';
-		echo '<thead><tr><th>' . esc_html__( 'Segment', 'nonprofit-manager' ) . '</th><th></th></tr></thead><tbody>';
+		echo '<table class="widefat striped">';
+		echo '<thead><tr><th>' . esc_html__( 'Tier Name', 'nonprofit-manager' ) . '</th><th style="text-align:right">' . esc_html__( 'Members', 'nonprofit-manager' ) . '</th><th style="text-align:right">' . esc_html__( 'Actions', 'nonprofit-manager' ) . '</th></tr></thead><tbody>';
 		foreach ( $levels as $slug ) {
-			echo '<tr><td>' . esc_html( $slug ) . '</td><td style="text-align:right">';
+			$count = isset( $tier_counts[ $slug ] ) ? $tier_counts[ $slug ] : 0;
+			echo '<tr><td>' . esc_html( $slug ) . '</td>';
+			echo '<td style="text-align:right">' . esc_html( number_format_i18n( $count ) ) . '</td>';
+			echo '<td style="text-align:right">';
 			echo '<form method="post" style="display:inline">';
 			wp_nonce_field( 'npmp_levels' );
 			echo '<input type="hidden" name="level_slug" value="' . esc_attr( $slug ) . '">';
@@ -263,12 +309,15 @@ function npmp_render_membership_dashboard() {
 				'delete',
 				'delete_level',
 				false,
-				array( 'onclick' => 'return confirm("' . esc_js( __( 'Remove this segment?', 'nonprofit-manager' ) ) . '")' )
+				array( 'onclick' => 'return confirm("' . esc_js( __( 'Remove this tier? Members with this tier will keep their assignment.', 'nonprofit-manager' ) ) . '")' )
 			);
 			echo '</form></td></tr>';
 		}
 		echo '</tbody></table>';
+	} else {
+		echo '<p class="description">' . esc_html__( 'No membership tiers created yet. Add your first tier above to get started.', 'nonprofit-manager' ) . '</p>';
 	}
+	echo '</div>';
 
 	echo '</div>';
 }

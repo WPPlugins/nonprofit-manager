@@ -162,21 +162,45 @@ function npmp_render_events_dashboard() {
 		wp_die( esc_html__( 'You do not have sufficient permissions to access this page.', 'nonprofit-manager' ) );
 	}
 
+	$is_pro       = npmp_is_pro();
 	$current_time = current_time( 'mysql' );
-		$query        = new WP_Query(
-			array(
-				'post_type'      => 'npmp_event',
-				'posts_per_page' => 5,
-				'orderby'        => 'meta_value',
-				'meta_key'       => '_npmp_event_start', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Event scheduling relies on an indexed meta key.
-				'order'          => 'ASC',
-				'post_status'    => array( 'publish', 'draft' ),
-				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key,WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Event scheduling relies on indexed meta keys.
-				'meta_query'     => array(
+
+	// Query upcoming events
+	$upcoming_query = new WP_Query(
+		array(
+			'post_type'      => 'npmp_event',
+			'posts_per_page' => -1,
+			'orderby'        => 'meta_value',
+			'meta_key'       => '_npmp_event_start', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Event scheduling relies on an indexed meta key.
+			'order'          => 'ASC',
+			'post_status'    => 'publish',
+			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key,WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Event scheduling relies on indexed meta keys.
+			'meta_query'     => array(
 				array(
 					'key'     => '_npmp_event_start',
 					'value'   => $current_time,
 					'compare' => '>=',
+					'type'    => 'DATETIME',
+				),
+			),
+		)
+	);
+
+	// Query past events
+	$past_query = new WP_Query(
+		array(
+			'post_type'      => 'npmp_event',
+			'posts_per_page' => 10,
+			'orderby'        => 'meta_value',
+			'meta_key'       => '_npmp_event_start', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Event scheduling relies on an indexed meta key.
+			'order'          => 'DESC',
+			'post_status'    => 'publish',
+			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key,WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Event scheduling relies on indexed meta keys.
+			'meta_query'     => array(
+				array(
+					'key'     => '_npmp_event_start',
+					'value'   => $current_time,
+					'compare' => '<',
 					'type'    => 'DATETIME',
 				),
 			),
@@ -205,18 +229,45 @@ function npmp_render_events_dashboard() {
 		echo '<p>' . esc_html__( 'Tip: Assign a default calendar page so visitors can always find your schedule.', 'nonprofit-manager' ) . '</p>';
 	}
 
-	echo '<h2>' . esc_html__( 'Upcoming Events', 'nonprofit-manager' ) . '</h2>';
+	// Upcoming Events Card
+	echo '<div class="card" style="max-width:900px; margin-bottom: 20px;">';
+	echo '<h2 class="title">' . esc_html__( 'Upcoming Events', 'nonprofit-manager' ) . '</h2>';
 
-	if ( $query->have_posts() ) {
-		echo '<table class="widefat striped" style="max-width:700px">';
-		echo '<thead><tr><th>' . esc_html__( 'Event', 'nonprofit-manager' ) . '</th><th>' . esc_html__( 'When', 'nonprofit-manager' ) . '</th><th>' . esc_html__( 'Status', 'nonprofit-manager' ) . '</th></tr></thead><tbody>';
-		while ( $query->have_posts() ) {
-			$query->the_post();
+	if ( $upcoming_query->have_posts() ) {
+		echo '<table class="widefat striped">';
+		echo '<thead><tr>';
+		echo '<th>' . esc_html__( 'Event', 'nonprofit-manager' ) . '</th>';
+		echo '<th>' . esc_html__( 'When', 'nonprofit-manager' ) . '</th>';
+		echo '<th>' . esc_html__( 'Location', 'nonprofit-manager' ) . '</th>';
+		if ( $is_pro ) {
+			echo '<th>' . esc_html__( 'Registrations', 'nonprofit-manager' ) . '</th>';
+		} else {
+			echo '<th style="color: #999;">' . esc_html__( 'Registrations', 'nonprofit-manager' ) . ' <span style="font-weight:normal; font-size:11px;">(Pro)</span></th>';
+		}
+		echo '</tr></thead><tbody>';
+
+		while ( $upcoming_query->have_posts() ) {
+			$upcoming_query->the_post();
 			$details = npmp_get_event_details( get_the_ID() );
+			$location = get_post_meta( get_the_ID(), '_npmp_event_location', true );
+
 			echo '<tr>';
 			echo '<td><a href="' . esc_url( get_edit_post_link() ) . '">' . esc_html( get_the_title() ) . '</a></td>';
 			echo '<td>' . wp_kses_post( npmp_format_event_datetime( $details ) ) . '</td>';
-			echo '<td>' . esc_html( ucfirst( get_post_status() ) ) . '</td>';
+			echo '<td>' . esc_html( $location ? $location : '—' ) . '</td>';
+
+			if ( $is_pro && function_exists( 'npmp_get_event_registration_count' ) ) {
+				$reg_count = npmp_get_event_registration_count( get_the_ID() );
+				$reg_link  = admin_url( 'admin.php?page=npmp-event-registrations&event_id=' . get_the_ID() );
+				if ( $reg_count > 0 ) {
+					echo '<td><a href="' . esc_url( $reg_link ) . '">' . esc_html( $reg_count ) . '</a></td>';
+				} else {
+					echo '<td>0</td>';
+				}
+			} else {
+				echo '<td style="color: #999;">—</td>';
+			}
+
 			echo '</tr>';
 		}
 		echo '</tbody></table>';
@@ -224,14 +275,70 @@ function npmp_render_events_dashboard() {
 		echo '<p>' . esc_html__( 'No upcoming events scheduled yet. Start by creating one above.', 'nonprofit-manager' ) . '</p>';
 	}
 	wp_reset_postdata();
+	echo '</div>';
 
-	echo '<hr>';
-	echo '<h2>' . esc_html__( 'Helpful Shortcodes', 'nonprofit-manager' ) . '</h2>';
-	echo '<ul>';
-	echo '<li><code>[npmp_calendar]</code> &mdash; ' . esc_html__( 'Displays the monthly calendar grid with navigation.', 'nonprofit-manager' ) . '</li>';
-	echo '<li><code>[npmp_events limit="5"]</code> &mdash; ' . esc_html__( 'Outputs an upcoming events list.', 'nonprofit-manager' ) . '</li>';
-	echo '<li><code>[npmp_events past="true"]</code> &mdash; ' . esc_html__( 'Lists past events for an archive page.', 'nonprofit-manager' ) . '</li>';
-	echo '</ul>';
+	// Past Events Card
+	echo '<div class="card" style="max-width:900px; margin-bottom: 20px;">';
+	echo '<h2 class="title">' . esc_html__( 'Recent Past Events', 'nonprofit-manager' ) . '</h2>';
+
+	if ( $past_query->have_posts() ) {
+		echo '<table class="widefat striped">';
+		echo '<thead><tr>';
+		echo '<th>' . esc_html__( 'Event', 'nonprofit-manager' ) . '</th>';
+		echo '<th>' . esc_html__( 'When', 'nonprofit-manager' ) . '</th>';
+		echo '<th>' . esc_html__( 'Location', 'nonprofit-manager' ) . '</th>';
+		if ( $is_pro ) {
+			echo '<th>' . esc_html__( 'Registrations', 'nonprofit-manager' ) . '</th>';
+		} else {
+			echo '<th style="color: #999;">' . esc_html__( 'Registrations', 'nonprofit-manager' ) . ' <span style="font-weight:normal; font-size:11px;">(Pro)</span></th>';
+		}
+		echo '</tr></thead><tbody>';
+
+		while ( $past_query->have_posts() ) {
+			$past_query->the_post();
+			$details = npmp_get_event_details( get_the_ID() );
+			$location = get_post_meta( get_the_ID(), '_npmp_event_location', true );
+
+			echo '<tr>';
+			echo '<td><a href="' . esc_url( get_edit_post_link() ) . '">' . esc_html( get_the_title() ) . '</a></td>';
+			echo '<td>' . wp_kses_post( npmp_format_event_datetime( $details ) ) . '</td>';
+			echo '<td>' . esc_html( $location ? $location : '—' ) . '</td>';
+
+			if ( $is_pro && function_exists( 'npmp_get_event_registration_count' ) ) {
+				$reg_count = npmp_get_event_registration_count( get_the_ID() );
+				$reg_link  = admin_url( 'admin.php?page=npmp-event-registrations&event_id=' . get_the_ID() );
+				if ( $reg_count > 0 ) {
+					echo '<td><a href="' . esc_url( $reg_link ) . '">' . esc_html( $reg_count ) . '</a></td>';
+				} else {
+					echo '<td>0</td>';
+				}
+			} else {
+				echo '<td style="color: #999;">—</td>';
+			}
+
+			echo '</tr>';
+		}
+		echo '</tbody></table>';
+		echo '<p class="description">' . esc_html__( 'Showing up to 10 recent past events.', 'nonprofit-manager' ) . '</p>';
+	} else {
+		echo '<p>' . esc_html__( 'No past events found.', 'nonprofit-manager' ) . '</p>';
+	}
+	wp_reset_postdata();
+	echo '</div>';
+
+	if ( ! $is_pro ) {
+		echo '<div class="card" style="max-width:900px; background-color: #f0f6fc; border-left: 4px solid #0073aa;">';
+		echo '<h2 class="title">' . esc_html__( 'Event Registration', 'nonprofit-manager' ) . '</h2>';
+		echo '<p>' . esc_html__( 'Upgrade to the Pro version to enable event registrations. Visitors can sign up for events, and you can track attendees right from your dashboard.', 'nonprofit-manager' ) . '</p>';
+		echo '<p><strong>' . esc_html__( 'Pro Features:', 'nonprofit-manager' ) . '</strong></p>';
+		echo '<ul style="list-style: disc; margin-left: 20px;">';
+		echo '<li>' . esc_html__( 'Enable registration for any event', 'nonprofit-manager' ) . '</li>';
+		echo '<li>' . esc_html__( 'Track attendees and registration counts', 'nonprofit-manager' ) . '</li>';
+		echo '<li>' . esc_html__( 'Automatic subscriber list integration', 'nonprofit-manager' ) . '</li>';
+		echo '<li>' . esc_html__( 'Export attendee lists', 'nonprofit-manager' ) . '</li>';
+		echo '</ul>';
+		echo '</div>';
+	}
 
 	echo '</div>';
 }
@@ -901,13 +1008,41 @@ function npmp_render_event_settings_page() {
 		isset( $_POST['npmp_event_settings_nonce'] ) &&
 		wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['npmp_event_settings_nonce'] ) ), 'npmp_save_calendar_settings' )
 	) {
-		$selected = isset( $_POST['npmp_calendar_page_id'] ) ? absint( wp_unslash( $_POST['npmp_calendar_page_id'] ) ) : 0;
-		update_option( 'npmp_calendar_page_id', $selected );
-		$current_calendar_id = $selected;
-		$notices[]           = array(
-			'type'    => 'success',
-			'message' => __( 'Calendar settings saved.', 'nonprofit-manager' ),
-		);
+		$selected = isset( $_POST['npmp_calendar_page_id'] ) ? sanitize_text_field( wp_unslash( $_POST['npmp_calendar_page_id'] ) ) : '0';
+
+		// Check if user selected "create_new"
+		if ( 'create_new' === $selected ) {
+			// Create a new page
+			$page_id = wp_insert_post(
+				array(
+					'post_title'   => __( 'Events Calendar', 'nonprofit-manager' ),
+					'post_status'  => 'publish',
+					'post_type'    => 'page',
+					'post_content' => "[npmp_calendar]\n\n[npmp_events limit=\"10\"]",
+				)
+			);
+
+			if ( is_wp_error( $page_id ) ) {
+				$notices[] = array(
+					'type'    => 'error',
+					'message' => $page_id->get_error_message(),
+				);
+			} else {
+				update_option( 'npmp_calendar_page_id', absint( $page_id ) );
+				$current_calendar_id = absint( $page_id );
+				$notices[]           = array(
+					'type'    => 'success',
+					'message' => __( 'A new calendar page was created and set as the default.', 'nonprofit-manager' ),
+				);
+			}
+		} else {
+			update_option( 'npmp_calendar_page_id', absint( $selected ) );
+			$current_calendar_id = absint( $selected );
+			$notices[]           = array(
+				'type'    => 'success',
+				'message' => __( 'Calendar settings saved.', 'nonprofit-manager' ),
+			);
+		}
 	}
 
 	if (
@@ -959,44 +1094,81 @@ function npmp_render_event_settings_page() {
 		echo '<div class="' . esc_attr( $class ) . '"><p>' . esc_html( $notice['message'] ) . '</p></div>';
 	}
 
-	echo '<form method="post" style="max-width:720px;">';
+	// Calendar Settings Card
+	echo '<div class="card" style="max-width:720px; margin-bottom: 20px;">';
+	echo '<h2 class="title">' . esc_html__( 'Calendar Settings', 'nonprofit-manager' ) . '</h2>';
+
+	echo '<form method="post">';
 	wp_nonce_field( 'npmp_save_calendar_settings', 'npmp_event_settings_nonce' );
-	echo '<h2>' . esc_html__( 'Default Calendar Page', 'nonprofit-manager' ) . '</h2>';
-	echo '<p>' . esc_html__( 'Select the WordPress page that should display your public events calendar.', 'nonprofit-manager' ) . '</p>';
 
-	$calendar_dropdown = wp_dropdown_pages(
-		array(
-			'name'              => 'npmp_calendar_page_id',
-			'selected'          => absint( $current_calendar_id ),
-			'show_option_none'  => esc_html__( '— Select a page —', 'nonprofit-manager' ),
-			'option_none_value' => 0,
-			'echo'              => false,
-		)
-	);
+	echo '<table class="form-table"><tbody>';
+	echo '<tr>';
+	echo '<th scope="row"><label for="npmp_calendar_page_id">' . esc_html__( 'Default Calendar Page', 'nonprofit-manager' ) . '</label></th>';
+	echo '<td>';
+	echo '<p class="description" style="margin-top: 0;">' . esc_html__( 'Select the WordPress page that should display your public events calendar.', 'nonprofit-manager' ) . '</p>';
 
-	if ( $calendar_dropdown ) {
-		echo wp_kses_post( $calendar_dropdown );
+	echo '<select name="npmp_calendar_page_id" id="npmp_calendar_page_id">';
+	echo '<option value="0">' . esc_html__( '— Select a page —', 'nonprofit-manager' ) . '</option>';
+	echo '<option value="create_new" style="font-weight: bold;">' . esc_html__( '+ New Page', 'nonprofit-manager' ) . '</option>';
+
+	$pages = get_pages();
+	foreach ( $pages as $page ) {
+		$selected = ( absint( $current_calendar_id ) === $page->ID ) ? ' selected="selected"' : '';
+		echo '<option value="' . esc_attr( $page->ID ) . '"' . $selected . '>' . esc_html( $page->post_title ) . '</option>';
+	}
+	echo '</select>';
+
+	if ( $current_calendar_id ) {
+		$calendar_url = get_permalink( $current_calendar_id );
+		if ( $calendar_url ) {
+			echo '<p class="description">' . sprintf(
+				/* translators: %s: Calendar page URL */
+				wp_kses_post( __( 'View your calendar: <a href="%s" target="_blank">%s</a>', 'nonprofit-manager' ) ),
+				esc_url( $calendar_url ),
+				esc_url( $calendar_url )
+			) . '</p>';
+		}
 	}
 
-	submit_button( esc_html__( 'Save Settings', 'nonprofit-manager' ), 'primary', 'npmp_save_calendar_settings', false, array( 'style' => 'margin-top:10px;' ) );
+	echo '</td>';
+	echo '</tr>';
+	echo '</tbody></table>';
+
+	submit_button( esc_html__( 'Save Settings', 'nonprofit-manager' ), 'primary', 'npmp_save_calendar_settings' );
 	echo '</form>';
+	echo '</div>';
 
-	echo '<hr>';
+	// Embed Instructions Section
+	echo '<div class="card" style="max-width:720px;">';
+	echo '<h2 class="title">' . esc_html__( 'Embed Instructions', 'nonprofit-manager' ) . '</h2>';
+	echo '<p>' . esc_html__( 'Use these shortcodes to display your calendar and events on any page or post:', 'nonprofit-manager' ) . '</p>';
 
-	echo '<form method="post" style="max-width:720px;">';
-	wp_nonce_field( 'npmp_create_calendar_page', 'npmp_event_create_nonce' );
-	echo '<h2>' . esc_html__( 'Create a Calendar Page', 'nonprofit-manager' ) . '</h2>';
-	echo '<p>' . esc_html__( 'Need a page that already contains the calendar shortcode? Create one instantly below.', 'nonprofit-manager' ) . '</p>';
-	echo '<p><label for="npmp_calendar_page_title">' . esc_html__( 'Page Title', 'nonprofit-manager' ) . '</label><br>';
-	echo '<input type="text" class="regular-text" id="npmp_calendar_page_title" name="npmp_calendar_page_title" value="' . esc_attr__( 'Events Calendar', 'nonprofit-manager' ) . '"></p>';
-	submit_button( esc_html__( 'Create Calendar Page', 'nonprofit-manager' ), 'secondary', 'npmp_create_calendar_page' );
-	echo '</form>';
+	echo '<table class="widefat striped">';
+	echo '<thead><tr><th>' . esc_html__( 'Shortcode', 'nonprofit-manager' ) . '</th><th>' . esc_html__( 'Description', 'nonprofit-manager' ) . '</th></tr></thead>';
+	echo '<tbody>';
 
-	echo '<hr>';
-	echo '<h2>' . esc_html__( 'Embed Instructions', 'nonprofit-manager' ) . '</h2>';
-	echo '<p>' . esc_html__( 'Add the monthly calendar anywhere with the shortcode:', 'nonprofit-manager' ) . ' <code>[npmp_calendar]</code></p>';
-	echo '<p>' . esc_html__( 'To display an event list, use:', 'nonprofit-manager' ) . ' <code>[npmp_events limit="5"]</code></p>';
-	echo '<p>' . esc_html__( 'You can filter by category, for example:', 'nonprofit-manager' ) . ' <code>[npmp_events category="fundraisers"]</code></p>';
+	echo '<tr>';
+	echo '<td><code>[npmp_calendar]</code></td>';
+	echo '<td>' . esc_html__( 'Displays the monthly calendar grid with navigation.', 'nonprofit-manager' ) . '</td>';
+	echo '</tr>';
+
+	echo '<tr>';
+	echo '<td><code>[npmp_events limit="5"]</code></td>';
+	echo '<td>' . esc_html__( 'Shows a list of upcoming events. Change the limit to display more or fewer events.', 'nonprofit-manager' ) . '</td>';
+	echo '</tr>';
+
+	echo '<tr>';
+	echo '<td><code>[npmp_events past="true"]</code></td>';
+	echo '<td>' . esc_html__( 'Lists past events for an archive page.', 'nonprofit-manager' ) . '</td>';
+	echo '</tr>';
+
+	echo '<tr>';
+	echo '<td><code>[npmp_events category="fundraisers"]</code></td>';
+	echo '<td>' . esc_html__( 'Filter events by category slug (replace "fundraisers" with your category).', 'nonprofit-manager' ) . '</td>';
+	echo '</tr>';
+
+	echo '</tbody></table>';
+	echo '</div>';
 
 	echo '</div>';
 }

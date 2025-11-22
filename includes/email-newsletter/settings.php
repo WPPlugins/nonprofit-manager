@@ -10,18 +10,22 @@ defined('ABSPATH') || exit;
  * Render the Newsletter Settings Page
  */
 function npmp_render_newsletter_settings() {
+    npmp_verify_admin_access();
+
+    npmp_admin_page_header(
+        __('Newsletter Settings', 'nonprofit-manager'),
+        __('Configure newsletter delivery and tracking settings.', 'nonprofit-manager')
+    );
     ?>
-    <div class="wrap">
-        <h1><?php esc_html_e('Newsletter Settings', 'nonprofit-manager'); ?></h1>
-        <form method="post" action="options.php">
-            <?php
-            settings_fields('npmp_newsletter_settings');
-            do_settings_sections('npmp_newsletter_settings');
-            submit_button();
-            ?>
-        </form>
-    </div>
+    <form method="post" action="options.php">
+        <?php
+        settings_fields('npmp_newsletter_settings');
+        do_settings_sections('npmp_newsletter_settings');
+        submit_button();
+        ?>
+    </form>
     <?php
+    npmp_admin_page_footer();
 }
 
 /**

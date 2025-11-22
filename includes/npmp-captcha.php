@@ -8,6 +8,7 @@
 defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/npmp-turnstile.php';
+require_once __DIR__ . '/npmp-recaptcha.php';
 
 /**
  * Get the active CAPTCHA provider.
@@ -38,12 +39,7 @@ function npmp_captcha_is_enabled() {
 			return npmp_turnstile_enabled();
 
 		case 'recaptcha':
-			/**
-			 * Filter to allow premium add-ons to enable Google reCAPTCHA.
-			 *
-			 * @param bool $enabled Whether reCAPTCHA should be treated as active.
-			 */
-			return (bool) apply_filters( 'npmp_captcha_recaptcha_enabled', false );
+			return npmp_recaptcha_enabled();
 
 		default:
 			return false;
@@ -64,16 +60,10 @@ function npmp_captcha_render_widget( $context = 'signup' ) {
 		ob_start();
 		npmp_turnstile_render_widget();
 		$output = ob_get_clean();
-	} elseif ( 'recaptcha' === $provider ) {
-		/**
-		 * Filter the Google reCAPTCHA widget markup.
-		 *
-		 * Implementations should return the markup string.
-		 *
-		 * @param string $output  Default markup (empty).
-		 * @param string $context Context identifier.
-		 */
-		$output = (string) apply_filters( 'npmp_captcha_render_recaptcha', $output, $context );
+	} elseif ( 'recaptcha' === $provider && npmp_recaptcha_enabled() ) {
+		ob_start();
+		npmp_recaptcha_render_widget();
+		$output = ob_get_clean();
 	}
 
 	return $output;
@@ -93,17 +83,7 @@ function npmp_captcha_verify( $context = 'signup' ) {
 	}
 
 	if ( 'recaptcha' === $provider ) {
-		/**
-		 * Filter to perform Google reCAPTCHA verification.
-		 *
-		 * Return true on success, false on failure, or null if unsupported.
-		 *
-		 * @param bool|null $verified Verification result.
-		 * @param string    $context  Context identifier.
-		 */
-		$verified = apply_filters( 'npmp_captcha_verify_recaptcha', null, $context );
-
-		return ( null === $verified ) ? false : (bool) $verified;
+		return npmp_recaptcha_verify();
 	}
 
 	return true;

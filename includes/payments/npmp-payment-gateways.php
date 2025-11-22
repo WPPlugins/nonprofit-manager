@@ -178,8 +178,20 @@ function npmp_render_multi_gateway_donation_form( $gateways ) {
 						return;
 					}
 					var note = 'Donation';
-					var venmoUrl = 'https://venmo.com/' + venmoHandle + '?txn=pay&amount=' + amount + '&note=' + encodeURIComponent(note);
-					window.open(venmoUrl, '_blank');
+					// Clean up handle - remove @ symbol if present
+					var cleanHandle = venmoHandle.replace('@', '');
+					// Use venmo:// deep link for mobile, fallback to web for desktop
+					var venmoUrl = 'venmo://paycharge?txn=pay&recipients=' + encodeURIComponent(cleanHandle) + '&amount=' + amount + '&note=' + encodeURIComponent(note);
+
+					// Try to open Venmo app, fallback to profile page
+					var venmoWindow = window.open(venmoUrl, '_blank');
+
+					// After a short delay, if still here, redirect to Venmo profile page
+					setTimeout(function() {
+						if (!venmoWindow || venmoWindow.closed || typeof venmoWindow.closed === 'undefined') {
+							window.open('https://venmo.com/' + encodeURIComponent(cleanHandle), '_blank');
+						}
+					}, 1000);
 				});
 			});
 
@@ -397,12 +409,22 @@ function npmp_render_venmo_link_form() {
 		var handle = form.querySelector('#npmp-venmo-handle').value;
 		var note = 'Donation';
 
-		var venmoUrl = 'https://venmo.com/' + encodeURIComponent(handle.replace('@', '')) +
-			'?txn=pay' +
-			'&amount=' + encodeURIComponent(amount) +
-			'&note=' + encodeURIComponent(note);
+		// Clean up handle - remove @ symbol if present
+		var cleanHandle = handle.replace('@', '');
 
-		window.open(venmoUrl, '_blank');
+		// Use venmo:// deep link for mobile devices
+		var venmoUrl = 'venmo://paycharge?txn=pay&recipients=' + encodeURIComponent(cleanHandle) + '&amount=' + amount + '&note=' + encodeURIComponent(note);
+
+		// Try to open Venmo app
+		var venmoWindow = window.open(venmoUrl, '_blank');
+
+		// Fallback: After a short delay, if we're still on the page, redirect to Venmo profile
+		setTimeout(function() {
+			if (!venmoWindow || venmoWindow.closed || typeof venmoWindow.closed === 'undefined') {
+				window.open('https://venmo.com/' + encodeURIComponent(cleanHandle), '_blank');
+			}
+		}, 1000);
+
 		return false;
 	}
 	</script>

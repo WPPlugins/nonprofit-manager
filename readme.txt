@@ -3,7 +3,7 @@ Contributors: eric1985
 Tags: nonprofit, donations, membership, email, events
 Requires at least: 6.0
 Tested up to: 6.8.3
-Stable tag: 2.0.1
+Stable tag: 2026.05.1
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -115,6 +115,12 @@ Free support is available through the WordPress.org support forums. Pro customer
 8. Subscriber notification preference management
 
 == Changelog ==
+
+= 2026.05.1 =
+* Changed: Versioning scheme moved to date-based (yyyy.mm.primary.minor) so Free and Pro stay in lockstep
+* Performance: Bulk-load post meta on member admin list (explicit update_post_meta_cache)
+* Performance: Cache donation summary statistics for the dashboard (1-hour transient, version-keyed)
+* Filter: Added npmp_recaptcha_score_threshold filter for tuning v3 score per action
 
 = 2.0.1 =
 * Changed: Pro features now work when Pro plugin is installed (license required for updates only)

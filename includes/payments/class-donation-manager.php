@@ -131,6 +131,12 @@ class NPMP_Donation_Manager {
 	 * @return array List of years (int).
 	 */
 	public function years_with_donations() {
+		$cache_key = 'npmp_dm_years_v' . self::cache_version();
+		$cached    = get_transient( $cache_key );
+		if ( false !== $cached && is_array( $cached ) ) {
+			return $cached;
+		}
+
 		$ids = get_posts(
 			array(
 				'post_type'      => self::POST_TYPE,
@@ -155,7 +161,32 @@ class NPMP_Donation_Manager {
 		$years = array_values( array_unique( $years ) );
 		rsort( $years, SORT_NUMERIC );
 
-		return $years ?: array( intval( gmdate( 'Y' ) ) );
+		$result = $years ?: array( intval( gmdate( 'Y' ) ) );
+		set_transient( $cache_key, $result, HOUR_IN_SECONDS );
+		return $result;
+	}
+
+	/**
+	 * Cache version key. Bumped via cache_invalidate() whenever a donation post
+	 * is saved or deleted; transient keys embed it so old entries become
+	 * unreachable immediately and expire on their own TTL.
+	 *
+	 * @return int
+	 */
+	private static function cache_version() {
+		$v = (int) get_option( 'npmp_donation_summary_cache_version', 1 );
+		return $v > 0 ? $v : 1;
+	}
+
+	/**
+	 * Bump the summary-cache version, invalidating all existing transients keyed on it.
+	 * Hook this onto save_post_npmp_donation and before_delete_post for the donation CPT.
+	 *
+	 * @return void
+	 */
+	public static function cache_invalidate() {
+		$current = (int) get_option( 'npmp_donation_summary_cache_version', 1 );
+		update_option( 'npmp_donation_summary_cache_version', $current + 1, false );
 	}
 
 	/**
@@ -166,6 +197,17 @@ class NPMP_Donation_Manager {
 	 * @return array List of [ 'period' => string, 'count' => int, 'total' => float ].
 	 */
 	public function summary( $year, $month = null ) {
+		$cache_key = sprintf(
+			'npmp_dm_summary_v%d_y%d_m%s',
+			self::cache_version(),
+			absint( $year ),
+			$month ? absint( $month ) : 'all'
+		);
+		$cached = get_transient( $cache_key );
+		if ( false !== $cached && is_array( $cached ) ) {
+			return $cached;
+		}
+
 		$args = array(
 			'post_type'      => self::POST_TYPE,
 			'post_status'    => 'publish',
@@ -236,13 +278,16 @@ class NPMP_Donation_Manager {
 			}
 		);
 
-		return array_map(
+		$result = array_map(
 			static function ( $row ) {
 				unset( $row['timestamp'] );
 				return $row;
 			},
 			$output
 		);
+
+		set_transient( $cache_key, $result, HOUR_IN_SECONDS );
+		return $result;
 	}
 
 	/**

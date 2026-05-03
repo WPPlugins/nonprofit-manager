@@ -1073,6 +1073,12 @@ class NPMP_Member_Manager {
 			'paged'          => max( 1, absint( $args['paged'] ) ),
 			'posts_per_page' => $per_page,
 			'no_found_rows'  => false,
+			// Bulk-load post meta in one query so the per-row get_post_meta()
+			// calls in hydrate_member_from_post() hit the in-memory cache.
+			// This is WP_Query's default but pin it explicitly so a future
+			// refactor doesn't accidentally reintroduce N+1.
+			'update_post_meta_cache' => true,
+			'update_post_term_cache' => false, // we don't read terms.
 		);
 
 		if ( -1 === $per_page ) {

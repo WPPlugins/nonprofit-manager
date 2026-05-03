@@ -10,6 +10,19 @@ defined( 'ABSPATH' ) || exit;
 require_once plugin_dir_path( __FILE__ ) . 'payments/class-donation-manager.php';
 require_once plugin_dir_path( __FILE__ ) . 'payments/npmp-payment-gateways.php';
 
+// Invalidate the cached donation summary whenever a donation post is created,
+// updated, trashed, or deleted. The cache is a 1-hour TTL transient keyed on a
+// version number; this just bumps the version so old entries become unreachable.
+add_action( 'save_post_npmp_donation', array( 'NPMP_Donation_Manager', 'cache_invalidate' ) );
+add_action(
+	'before_delete_post',
+	static function ( $post_id ) {
+		if ( get_post_type( $post_id ) === 'npmp_donation' ) {
+			NPMP_Donation_Manager::cache_invalidate();
+		}
+	}
+);
+
 /* ==============================================================
  * Donations Summary Dashboard
  * ============================================================= */

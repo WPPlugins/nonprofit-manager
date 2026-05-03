@@ -168,8 +168,19 @@ function npmp_recaptcha_verify( $response_field = 'g-recaptcha-response', $thres
 		return false;
 	}
 
-	// Check score (v3 returns a score between 0.0 and 1.0)
+	// Check score (v3 returns a score between 0.0 and 1.0). Allow site owners
+	// to tune the threshold per-action: a donation form might want 0.7 (strict),
+	// a newsletter signup 0.3 (lenient). Without the filter, all forms used the
+	// same hardcoded 0.5 floor.
 	$score = isset( $data['score'] ) ? (float) $data['score'] : 0.0;
+
+	$action    = isset( $data['action'] ) ? (string) $data['action'] : '';
+	$threshold = (float) apply_filters( 'npmp_recaptcha_score_threshold', $threshold, $action, $data );
+	if ( $threshold < 0.0 ) {
+		$threshold = 0.0;
+	} elseif ( $threshold > 1.0 ) {
+		$threshold = 1.0;
+	}
 
 	return $score >= $threshold;
 }

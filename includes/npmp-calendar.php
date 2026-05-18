@@ -1066,9 +1066,16 @@ function npmp_calendar_shortcode( $atts ) {
 function npmp_events_shortcode( $atts ) {
 	$atts = shortcode_atts(
 		array(
-			'category' => '',
-			'limit'    => -1,
-			'past'     => 'false',
+			'category'     => '',
+			'limit'        => -1,
+			'past'         => 'false',
+			// Excerpts default to OFF. The old behavior was to dump each
+			// event's full first paragraph into the list, which on a page
+			// like CACC's /events-calendar/ stacked seven multi-paragraph
+			// blocks below the calendar grid. Opt in with `show_excerpt="true"`.
+			'show_excerpt' => 'false',
+			// Optional manual character cap when excerpts ARE shown.
+			'excerpt_chars' => 140,
 		),
 		$atts,
 		'npmp_events'
@@ -1141,7 +1148,20 @@ function npmp_events_shortcode( $atts ) {
 			echo '<p class="npmp-event-location">' . esc_html( $location ) . '</p>';
 		}
 
-		echo '<div class="npmp-event-excerpt">' . wp_kses_post( wpautop( get_the_excerpt() ) ) . '</div>';
+		// Excerpt is opt-in (see shortcode_atts above). When enabled, cap
+		// the length so a single verbose event description can't dominate
+		// the page — the events list is meant to be scannable.
+		if ( 'true' === strtolower( (string) $atts['show_excerpt'] ) ) {
+			$raw_excerpt = wp_strip_all_tags( (string) get_the_excerpt() );
+			$max         = max( 40, (int) $atts['excerpt_chars'] );
+			if ( $raw_excerpt && mb_strlen( $raw_excerpt ) > $max ) {
+				$raw_excerpt = rtrim( mb_substr( $raw_excerpt, 0, $max ) ) . '…';
+			}
+			if ( $raw_excerpt ) {
+				echo '<div class="npmp-event-excerpt"><p>' . esc_html( $raw_excerpt ) . '</p></div>';
+			}
+		}
+
 		echo '</article>';
 	}
 
@@ -1649,7 +1669,24 @@ function npmp_auto_inject_calendar_page( $content ) {
 		return $content;
 	}
 
-	if ( false !== strpos( $content, '[npmp_calendar' ) ) {
+	// Check the RAW stored post_content, not the filtered $content. By the
+	// time the_content filter chain reaches our priority, do_shortcode has
+	// already converted `[npmp_calendar]` into rendered HTML — so a strpos
+	// against $content never finds the literal shortcode and we'd auto-
+	// append a second calendar on every render (this was producing the
+	// "calendar shows twice" bug on caccventura.com).
+	//
+	// Look at the original post_content from the DB instead. Also bail if
+	// the rendered output already contains a calendar wrapper, which
+	// catches block-editor variants that store the shortcode wrapped in
+	// `<!-- wp:shortcode -->` comments.
+	$raw = (string) get_post_field( 'post_content', $page_id );
+	if (
+		false !== strpos( $raw, '[npmp_calendar' )
+		|| false !== strpos( $raw, '[npmp_events' )
+		|| false !== strpos( $content, 'npmp-calendar-wrapper' )
+		|| false !== strpos( $content, 'npmp-events-list' )
+	) {
 		return $content;
 	}
 

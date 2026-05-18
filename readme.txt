@@ -3,7 +3,7 @@ Contributors: eric1985
 Tags: nonprofit, donations, membership, email, events
 Requires at least: 6.0
 Tested up to: 6.8.3
-Stable tag: 2026.05.5
+Stable tag: 2026.05.6
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -115,6 +115,12 @@ Free support is available through the WordPress.org support forums. Pro customer
 8. Subscriber notification preference management
 
 == Changelog ==
+
+= 2026.05.6 =
+* Fix: Calendar styles now win the CSS cascade against theme rules — every selector is scoped under .npmp-calendar-wrapper / .npmp-events-list / .npmp-event-details, so themes like Astra that ship .entry-content table rules can no longer override the grid layout.
+* Fix: Calendar no longer renders twice on the configured calendar page. The auto-inject filter now checks the original stored post_content for the [npmp_calendar] shortcode (not the post-shortcode-processing content) so it correctly recognises that the calendar is already present.
+* Change: [npmp_events] no longer dumps full event excerpts into the list by default. Opt in with show_excerpt="true" and optionally cap the length with excerpt_chars="N". The default list is title + date + location only, so the page is scannable.
+* Polish: Refined default calendar palette — softer borders, neutral mid-blue accent that reads on light and dark themes, distinct "today" highlight in a warm yellow instead of competing with the link color.
 
 = 2026.05.5 =
 * Security: Public unsubscribe and signup forms now require email-owned confirmation links before changing subscription state. Closes a vector where any visitor could unsubscribe or resubscribe anyone by typing their email.

@@ -3,7 +3,7 @@ Contributors: eric1985
 Tags: nonprofit, donations, membership, email, events
 Requires at least: 6.0
 Tested up to: 6.8.3
-Stable tag: 2026.05.6
+Stable tag: 2026.05.7
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -115,6 +115,12 @@ Free support is available through the WordPress.org support forums. Pro customer
 8. Subscriber notification preference management
 
 == Changelog ==
+
+= 2026.05.7 =
+* Fix: Calendar and events list now render as self-contained white cards instead of inheriting the surrounding page background. On themes that paint a colored background on .entry-content (with a matching light foreground color) the old version produced unreadable white-on-light text; explicit dark text + white backgrounds with !important on the critical visual properties defeat that pattern.
+* Fix: Calendar wrapper now has max-width 1100px (centered) — it was stretching the full content area on wide pages. Events list capped at 760px in one column, 1100px in a two-column grid above 900px viewport width.
+* Polish: New palette — #2563eb accent (true brand blue, reads on white and dark theme cards), #dbeafe event chips with #1d4ed8 link text, #fef3c7 warm yellow "today" highlight. Replaced the inheriting-from-theme defaults that were producing low-contrast mush on themes with colored content backgrounds.
+* Polish: Event cards on the [npmp_events] list now show subtle box-shadow + accent left border. On wide screens they auto-arrange into a 2-column grid.
 
 = 2026.05.6 =
 * Fix: Calendar styles now win the CSS cascade against theme rules — every selector is scoped under .npmp-calendar-wrapper / .npmp-events-list / .npmp-event-details, so themes like Astra that ship .entry-content table rules can no longer override the grid layout.

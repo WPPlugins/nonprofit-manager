@@ -3,7 +3,7 @@ Contributors: eric1985
 Tags: nonprofit, donations, membership, email, events
 Requires at least: 6.0
 Tested up to: 6.8.3
-Stable tag: 2026.05.3
+Stable tag: 2026.05.5
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -115,6 +115,26 @@ Free support is available through the WordPress.org support forums. Pro customer
 8. Subscriber notification preference management
 
 == Changelog ==
+
+= 2026.05.5 =
+* Security: Public unsubscribe and signup forms now require email-owned confirmation links before changing subscription state. Closes a vector where any visitor could unsubscribe or resubscribe anyone by typing their email.
+* Security: PayPal donations are now verified server-side via PayPal's Orders v2 API before a donation is logged. Removes a trust-the-client vector where an attacker with a page nonce could fabricate donations.
+* Security: Stripe donations are no longer logged when the Checkout Session is created — only after Stripe confirms `payment_status === 'paid'` via a verification endpoint called from the success page.
+* Security: Donation idempotency on PayPal order id and Stripe session id stops duplicate logging on webhook retries.
+* Security: Stripe donation-session endpoint now refuses to run when Stripe is not in the enabled-gateways list.
+* Security: General-settings handler now enforces `manage_options` capability before mutating options.
+* Security: Newsletter "Send Now" now requires `manage_options` (in addition to `edit_post`) so lower-privileged editors cannot blast the CRM list.
+* Correctness: log_donation() returns WP_Error on failure instead of false — callers that check `is_wp_error()` now actually catch the failure paths (no more thank-you emails for un-logged donations).
+* Cleanup: Removed dead `includes/payments/npmp-paypal.php` (legacy unused gateway file).
+* Cleanup: Default membership level on form signup now reads `npmp_default_membership_level` instead of hardcoding "member".
+* Extension: Added `npmp_member_edit_fields` action inside the member edit form so Pro custom fields can render. Added `npmp_member_saved` action after create/update so Pro custom fields can persist their values. Added `npmp_email_settings_before_form` action above the Email Settings form so the Pro email-provider wizard renders. (Previously Pro hooks pointed at actions that nothing fired — three Pro features were silently broken.)
+
+= 2026.05.4 =
+* Added: Calendar and events list now ship a proper stylesheet — themed table grid, responsive day-stack layout on mobile, accessible focus states, and a print stylesheet for paper handouts.
+* Added: Calendar Settings → Appearance section with theme-integration mode (auto / full / theme-only), density (compact / comfortable / spacious), accent color picker, and show-event-times toggle.
+* Added: Stylesheet only loads on pages that render the calendar — no front-end bloat on the rest of the site.
+* Added: Three extension filters for theme/Pro integration — npmp_calendar_inline_css, npmp_calendar_settings_fields, npmp_calendar_data_attrs.
+* Accessibility: Calendar nav links got descriptive aria-labels; today's cell now carries aria-current="date"; nav arrows are aria-hidden so screen readers don't read "left arrow Previous".
 
 = 2026.05.3 =
 * Fixed: "View Members" link on the import success screen now lands on the actual members list (was hitting a permission-denied page).

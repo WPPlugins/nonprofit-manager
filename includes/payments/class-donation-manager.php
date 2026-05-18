@@ -35,6 +35,12 @@ class NPMP_Donation_Manager {
 	/**
 	 * Log a donation to the DB.
 	 *
+	 * Returns WP_Error on failure (was: false). Callers that pattern-match
+	 * `is_wp_error()` were treating boolean false as a success, sending
+	 * thank-you mail for un-logged donations (Codex Free H3). Using WP_Error
+	 * throughout means the existing `is_wp_error()` checks now actually catch
+	 * the failure paths.
+	 *
 	 * @param array $data {
 	 *     @type string $email     Donor email.
 	 *     @type string $name      Donor name.
@@ -42,7 +48,7 @@ class NPMP_Donation_Manager {
 	 *     @type string $frequency Donation frequency.
 	 *     @type string $gateway   Donation gateway.
 	 * }
-	 * @return int|false Insert ID on success, false on failure.
+	 * @return int|WP_Error Insert ID on success, WP_Error on failure.
 	 */
 	public function log_donation( $data ) {
 		$email     = sanitize_email( $data['email'] ?? '' );
@@ -54,8 +60,11 @@ class NPMP_Donation_Manager {
 		$legacy_id  = isset( $data['legacy_id'] ) ? absint( $data['legacy_id'] ) : 0;
 		$created_at = isset( $data['created_at'] ) ? strtotime( $data['created_at'] ) : false;
 
-		if ( ! $email || $amount <= 0 ) {
-			return false;
+		if ( ! $email ) {
+			return new WP_Error( 'npmp_donation_invalid_email', __( 'Invalid donor email.', 'nonprofit-manager' ) );
+		}
+		if ( $amount <= 0 ) {
+			return new WP_Error( 'npmp_donation_invalid_amount', __( 'Invalid donation amount.', 'nonprofit-manager' ) );
 		}
 
 		if ( false === $created_at ) {
@@ -88,7 +97,7 @@ class NPMP_Donation_Manager {
 		);
 
 		if ( is_wp_error( $post_id ) ) {
-			return false;
+			return $post_id; // Propagate WP_Error so callers' is_wp_error() check works.
 		}
 
 		if ( class_exists( 'NPMP_Member_Manager' ) ) {

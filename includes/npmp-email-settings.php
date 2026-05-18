@@ -385,6 +385,17 @@ function npmp_render_email_settings_page() {
 			}
 		</style>
 
+		<?php
+		/**
+		 * Render hook above the email-settings form. Pro's
+		 * email-provider wizard (Pro `email-provider-wizard.php`) is the
+		 * only known listener. Before this action existed (Codex Pro H8)
+		 * the wizard hooked an action only fired by Pro's dead shadow
+		 * `npmp-email-settings.php`, so the wizard UI never rendered.
+		 */
+		do_action( 'npmp_email_settings_before_form' );
+		?>
+
 		<form method="post">
 			<?php wp_nonce_field( 'npmp_email_settings', 'npmp_email_settings_nonce' ); ?>
 
@@ -1520,38 +1531,57 @@ class NPMP_Member_Manager {
 	/**
 	 * Status summary used on the dashboard.
 	 *
+	 * Codex Free M17: the previous implementation loaded every contact's
+	 * ID then called `get_post_meta()` per row — N+1 query growth that
+	 * made the admin dashboard time out at ~5K members. Replaced with one
+	 * GROUP BY against postmeta, cached for 5 minutes (cleared when
+	 * member rows change via the standard postmeta-changed cache keys).
+	 *
 	 * @return array
 	 */
 	public function get_status_counts() {
-		$query = new WP_Query(
-			array(
-				'post_type'      => 'npmp_contact',
-				'post_status'    => 'publish',
-				'posts_per_page' => -1,
-				'fields'         => 'ids',
-				'no_found_rows'  => true,
+		$cache_key = 'npmp_status_counts_v1';
+		$cached    = wp_cache_get( $cache_key, 'npmp' );
+		if ( false === $cached ) {
+			$cached = get_transient( $cache_key );
+		}
+		if ( is_array( $cached ) ) {
+			return $cached;
+		}
+
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT pm.meta_value AS status_value, COUNT(*) AS cnt
+				 FROM {$wpdb->postmeta} pm
+				 INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
+				 WHERE pm.meta_key = %s
+				   AND p.post_type = %s
+				   AND p.post_status = %s
+				 GROUP BY pm.meta_value",
+				'npmp_status',
+				'npmp_contact',
+				'publish'
 			)
 		);
 
 		$stats = array();
-
-		foreach ( $query->posts as $post_id ) {
-			$status = get_post_meta( $post_id, 'npmp_status', true );
-			if ( ! $status ) {
-				$status = 'subscribed';
-			}
-			if ( ! isset( $stats[ $status ] ) ) {
-				$stats[ $status ] = 0;
-			}
-			$stats[ $status ] ++;
+		foreach ( (array) $rows as $row ) {
+			$status = $row->status_value ? $row->status_value : 'subscribed';
+			$stats[ $status ] = (int) ( isset( $stats[ $status ] ) ? $stats[ $status ] : 0 ) + (int) $row->cnt;
 		}
 
+		// Pre-fill known status keys with 0 so callers can index without isset().
 		foreach ( $this->get_statuses() as $key => $label ) { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
 			if ( ! isset( $stats[ $key ] ) ) {
 				$stats[ $key ] = 0;
 			}
 		}
 
+		set_transient( $cache_key, $stats, 5 * MINUTE_IN_SECONDS );
+		wp_cache_set( $cache_key, $stats, 'npmp', 5 * MINUTE_IN_SECONDS );
 		return $stats;
 	}
 

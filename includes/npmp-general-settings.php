@@ -8,10 +8,23 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Handle form submissions
+ *
+ * Every branch verifies its nonce AND checks `current_user_can('manage_options')`.
+ * Codex Free M7: the original handler verified nonces but never
+ * checked the user capability — a logged-in Subscriber with a leaked
+ * nonce could mutate plugin-wide settings. The single guard at the top
+ * fail-fasts before any branch runs.
  */
 add_action(
 	'admin_init',
 	static function () {
+		// Cap gate — applies to every settings-mutating branch below.
+		// Nonce-checked branches that legitimately don't have a cap requirement
+		// don't exist on this page; everything here is admin-only.
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+
 		// Handle adding a membership level
 		if (
 			isset( $_POST['npmp_add_level_nonce'] ) &&

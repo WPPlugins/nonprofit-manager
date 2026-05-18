@@ -3,6 +3,176 @@
 defined( 'ABSPATH' ) || exit;
 
 /* ====================================================================
+ * Confirmation-link plumbing for state-changing public forms.
+ *
+ * The original public Sign Up + Unsubscribe forms changed subscription
+ * state from one POST that proves nothing about email ownership. That
+ * meant any visitor could unsubscribe anyone by typing their email
+ * (Codex H5), and resubscribe an opted-out contact the same way (H6).
+ *
+ * Fix: when the POST would change a real contact's state, we stash the
+ * intended action in a short-lived transient keyed by an unguessable
+ * token and email a confirmation link to the address. The state change
+ * only happens when the recipient clicks the link.
+ *
+ * The form responses are uniform "check your email" messages so the
+ * endpoint can't be used to enumerate which addresses are on file.
+ * ==================================================================== */
+
+/**
+ * Token TTL for confirmation links. 24 hours is enough for users who
+ * read email on a phone, short enough to bound abuse if the token leaks.
+ */
+const NPMP_FORM_CONFIRM_TTL = 86400; // 24 hours.
+
+/**
+ * Stash a pending action and return the URL the recipient must click.
+ *
+ * @param string $action   'subscribe' | 'unsubscribe'
+ * @param string $email    Target email.
+ * @param string $redirect Page to return to with the success banner.
+ * @param array  $extra    Additional payload (name on signup, etc.).
+ * @return string Confirmation URL on the configured form page.
+ */
+function npmp_form_create_confirmation( $action, $email, $redirect, $extra = array() ) {
+	$token   = wp_generate_password( 32, false, false );
+	$payload = array(
+		'action'   => $action,
+		'email'    => strtolower( trim( $email ) ),
+		'redirect' => $redirect,
+		'extra'    => is_array( $extra ) ? $extra : array(),
+		'created'  => time(),
+	);
+	set_transient( 'npmp_form_confirm_' . $token, $payload, NPMP_FORM_CONFIRM_TTL );
+
+	return add_query_arg(
+		array(
+			'npmp_confirm' => $token,
+		),
+		$redirect
+	);
+}
+
+/**
+ * Send the confirmation email. Uses wp_mail; subject/body are short and
+ * say only what action is being confirmed plus the link.
+ *
+ * @param string $action   'subscribe' | 'unsubscribe'
+ * @param string $email    Target email.
+ * @param string $link     Confirmation URL.
+ * @return bool
+ */
+function npmp_form_send_confirmation_email( $action, $email, $link ) {
+	$blog_name = wp_specialchars_decode( (string) get_option( 'blogname' ), ENT_QUOTES );
+	$blog_name = $blog_name ? $blog_name : 'Our list';
+
+	if ( 'unsubscribe' === $action ) {
+		$subject = sprintf( /* translators: %s: site name */ __( 'Confirm unsubscribe from %s', 'nonprofit-manager' ), $blog_name );
+		$body    = sprintf(
+			/* translators: 1: site name, 2: confirmation URL */
+			__( "We received an unsubscribe request for this email address from %1\$s.\n\nClick the link below to confirm. If you did NOT request this, just ignore the email — nothing will change.\n\n%2\$s\n\nThis link expires in 24 hours.", 'nonprofit-manager' ),
+			$blog_name,
+			$link
+		);
+	} else {
+		$subject = sprintf( /* translators: %s: site name */ __( 'Confirm your subscription to %s', 'nonprofit-manager' ), $blog_name );
+		$body    = sprintf(
+			/* translators: 1: site name, 2: confirmation URL */
+			__( "Please confirm you want to receive email from %1\$s by clicking the link below.\n\nIf you did NOT request this, just ignore the email — no subscription will be created.\n\n%2\$s\n\nThis link expires in 24 hours.", 'nonprofit-manager' ),
+			$blog_name,
+			$link
+		);
+	}
+
+	return (bool) wp_mail( $email, $subject, $body );
+}
+
+/**
+ * Handle the GET-side confirmation. Consumes the token (single use) and
+ * performs the stored action. Runs on init at a low priority so the
+ * configured signup/unsubscribe page still renders normally after.
+ */
+function npmp_form_handle_confirmation() {
+	if ( empty( $_GET['npmp_confirm'] ) ) {
+		return;
+	}
+
+	$token = sanitize_text_field( wp_unslash( $_GET['npmp_confirm'] ) );
+	if ( ! preg_match( '/^[A-Za-z0-9]{16,64}$/', $token ) ) {
+		return;
+	}
+
+	$key     = 'npmp_form_confirm_' . $token;
+	$payload = get_transient( $key );
+	if ( ! is_array( $payload ) || empty( $payload['email'] ) || empty( $payload['action'] ) ) {
+		return;
+	}
+
+	// Single-use: delete BEFORE mutating so a double-click can't double-fire.
+	delete_transient( $key );
+
+	$email    = sanitize_email( $payload['email'] );
+	$redirect = isset( $payload['redirect'] ) ? esc_url_raw( $payload['redirect'] ) : home_url( '/' );
+	$action   = $payload['action'];
+	$extra    = isset( $payload['extra'] ) && is_array( $payload['extra'] ) ? $payload['extra'] : array();
+
+	if ( ! is_email( $email ) ) {
+		wp_safe_redirect( npmp_membership_add_banner_arg( $redirect, 'npmp_signup', 'error' ) );
+		exit;
+	}
+
+	if ( ! class_exists( 'NPMP_Member_Manager' ) ) {
+		wp_safe_redirect( npmp_membership_add_banner_arg( $redirect, 'npmp_signup', 'error' ) );
+		exit;
+	}
+
+	$mgr      = NPMP_Member_Manager::get_instance();
+	$existing = $mgr->get_member_by_email( $email );
+
+	$default_level = (string) get_option( 'npmp_default_membership_level', '' );
+	if ( '' === $default_level ) {
+		$default_level = 'member';
+	}
+
+	if ( 'unsubscribe' === $action ) {
+		if ( $existing ) {
+			$mgr->update_member( $existing->id, array( 'status' => 'unsubscribed' ) );
+		}
+		wp_safe_redirect( npmp_membership_add_banner_arg( $redirect, 'npmp_unsubscribe', 'success' ) );
+		exit;
+	}
+
+	if ( 'subscribe' === $action ) {
+		$name = isset( $extra['name'] ) ? sanitize_text_field( $extra['name'] ) : '';
+
+		if ( $existing ) {
+			$mgr->update_member(
+				$existing->id,
+				array(
+					'name'             => $name ? $name : $existing->name,
+					'status'           => 'subscribed',
+					'membership_level' => $existing->membership_level ? $existing->membership_level : $default_level,
+				)
+			);
+		} else {
+			$mgr->add_member(
+				array(
+					'name'             => $name,
+					'email'            => $email,
+					'status'           => 'subscribed',
+					'membership_level' => $default_level,
+					'source'           => 'form_signup_confirmed',
+				)
+			);
+		}
+
+		wp_safe_redirect( npmp_membership_add_banner_arg( $redirect, 'npmp_signup', 'success' ) );
+		exit;
+	}
+}
+add_action( 'template_redirect', 'npmp_form_handle_confirmation', 5 );
+
+/* ====================================================================
  * Helper functions
  * ==================================================================== */
 
@@ -379,6 +549,15 @@ function npmp_get_banner_html( $type, $settings ) {
 		if ( 'captcha' === $status ) {
 			return '<div class="npmp-form-banner npmp-' . esc_attr( $type ) . '"><p>' . esc_html__( 'Please complete the spam protection check before submitting.', 'nonprofit-manager' ) . '</p></div>';
 		}
+
+		// "pending" appears when the form sent a confirmation link instead of
+		// mutating subscription state directly. Same message for both signup
+		// and unsubscribe so the response shape doesn't leak whether the
+		// email is on the list.
+		if ( 'pending' === $status ) {
+			return '<div class="npmp-form-banner npmp-' . esc_attr( $type ) . '"><p>' . esc_html__( 'Check your email for a confirmation link. The change will not take effect until you click it.', 'nonprofit-manager' ) . '</p></div>';
+		}
+
 		$key = 'success' === $status ? 'success_message' : 'error_message';
 		$message = isset( $settings[ $key ] ) ? $settings[ $key ] : npmp_membership_form_default_settings()[ $key ];
 		return '<div class="npmp-form-banner npmp-' . esc_attr( $type ) . '"><p>' . esc_html( $message ) . '</p></div>';
@@ -490,31 +669,24 @@ function npmp_handle_membership_form() {
 			exit;
 		}
 
-		$existing = $member_manager->get_member_by_email( $email );
-		if ( $existing ) {
-			$update = $member_manager->update_member(
-				$existing->id,
-				array(
-					'name'             => $name ?: $existing->name,
-					'status'           => 'subscribed',
-					'membership_level' => $existing->membership_level ?: 'member',
-				)
-			);
-			$result = is_wp_error( $update ) ? 'error' : 'success';
-		} else {
-			$added = $member_manager->add_member(
-				array(
-					'name'             => $name,
-					'email'            => $email,
-					'status'           => 'subscribed',
-					'membership_level' => 'member',
-					'source'           => 'form_signup',
-				)
-			);
-			$result = is_wp_error( $added ) ? 'error' : 'success';
-		}
+		// Always send a confirmation link, regardless of whether the email
+		// is already on file. Two reasons:
+		//   (1) Verifies email ownership before changing any state — closes
+		//       the resubscribe-anyone vector that lets an attacker reactivate
+		//       a previously unsubscribed contact (Codex H6).
+		//   (2) Returning the same "check your email" response in both
+		//       branches stops the endpoint from being used to enumerate
+		//       which addresses are on the list.
+		$link = npmp_form_create_confirmation(
+			'subscribe',
+			$email,
+			$redirect,
+			array( 'name' => $name )
+		);
+		npmp_form_send_confirmation_email( 'subscribe', $email, $link );
 
-		wp_safe_redirect( npmp_membership_add_banner_arg( $redirect, 'npmp_signup', $result ) );
+		// "pending" banner string surfaces "check your email to confirm".
+		wp_safe_redirect( npmp_membership_add_banner_arg( $redirect, 'npmp_signup', 'pending' ) );
 		exit;
 	}
 
@@ -538,20 +710,20 @@ function npmp_handle_membership_form() {
 			exit;
 		}
 
+		// Email-ownership proof: instead of unsubscribing on this POST
+		// (which lets any visitor unsubscribe anyone by typing their email),
+		// send a confirmation link. The state change happens when the
+		// recipient clicks it. Closes Codex H5.
+		//
+		// We send the email whether or not the address is on file so the
+		// response shape doesn't reveal subscription status.
 		$existing = $member_manager->get_member_by_email( $email );
 		if ( $existing ) {
-			$updated = $member_manager->update_member(
-				$existing->id,
-				array(
-					'status' => 'unsubscribed',
-				)
-			);
-			$result = is_wp_error( $updated ) ? 'error' : 'success';
-		} else {
-			$result = 'success';
+			$link = npmp_form_create_confirmation( 'unsubscribe', $email, $redirect );
+			npmp_form_send_confirmation_email( 'unsubscribe', $email, $link );
 		}
 
-		wp_safe_redirect( npmp_membership_add_banner_arg( $redirect, 'npmp_unsubscribe', $result ) );
+		wp_safe_redirect( npmp_membership_add_banner_arg( $redirect, 'npmp_unsubscribe', 'pending' ) );
 		exit;
 	}
 

@@ -397,6 +397,18 @@ function npmp_render_members_page() {
 				exit;
 			}
 
+			/**
+			 * Member-saved hook. Pro's custom-fields module listens here
+			 * to persist its own field values from $_POST. Codex Pro H7:
+			 * before this fired, custom-field values silently dropped on
+			 * every save.
+			 *
+			 * @param int    $member_id  ID of the newly created or updated member.
+			 * @param string $context    'create' or 'update'.
+			 * @param array  $posted_data Raw $_POST['member'] payload (sanitized).
+			 */
+			do_action( 'npmp_member_saved', (int) $result, 'create', $data );
+
 			wp_safe_redirect(
 				add_query_arg(
 					array(
@@ -430,6 +442,9 @@ function npmp_render_members_page() {
 				);
 				exit;
 			}
+
+			// See npmp_member_saved doc above (create path).
+			do_action( 'npmp_member_saved', (int) $member_id, 'update', $data );
 
 			wp_safe_redirect(
 				add_query_arg(
@@ -946,6 +961,16 @@ function npmp_render_member_detail_view( $context ) {
 	echo '<th scope="row"><label for="npmp-member-notes">' . esc_html__( 'Internal notes', 'nonprofit-manager' ) . '</label></th>';
 	echo '<td><textarea id="npmp-member-notes" name="member[notes]" rows="6" class="large-text">' . esc_textarea( $member->notes ) . '</textarea></td>';
 	echo '</tr>';
+
+	/**
+	 * Extension point for additional member fields. Pro's custom-fields
+	 * module hooks here to render its own `<tr>` rows. Before this hook
+	 * existed (Codex Pro H7) the custom-fields renderer pointed at an
+	 * action that nothing fired, so the entire feature was invisible.
+	 *
+	 * @param int|null $member_id Member ID when editing; null when creating.
+	 */
+	do_action( 'npmp_member_edit_fields', $is_new ? null : (int) $member->id );
 
 	echo '</table>';
 

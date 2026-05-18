@@ -3,7 +3,7 @@ Contributors: eric1985
 Tags: nonprofit, donations, membership, email, events
 Requires at least: 6.0
 Tested up to: 6.8.3
-Stable tag: 2026.05.1
+Stable tag: 2026.05.3
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -115,6 +115,22 @@ Free support is available through the WordPress.org support forums. Pro customer
 8. Subscriber notification preference management
 
 == Changelog ==
+
+= 2026.05.3 =
+* Fixed: "View Members" link on the import success screen now lands on the actual members list (was hitting a permission-denied page).
+* Fixed: Constant Contact access-token field now respects autocomplete="off" / spellcheck="false", matching the Mailchimp key field.
+* Accessibility: Added keyboard focus indicator to import-source picker cards.
+* Accessibility: Import progress bar now exposes ARIA progressbar role + live region for screen readers.
+* Accessibility: Wizard error notices now announce via role="alert".
+* Accessibility: "Auto-detected" column-mapping indicator darkened and bumped to WCAG AA contrast.
+* Accessibility: Mailchimp / Constant Contact list-selector labels are now properly associated with their selects.
+* Changed: Import upgrade CTA now routes through the npmp_get_upgrade_url() helper.
+
+= 2026.05.2 =
+* Added: Import members from Mailchimp, Constant Contact, CSV, XLSX, and Google Sheets (up to 50 per import; Pro removes the cap)
+* Added: Mailchimp custom merge-field mapping — see every merge tag your audience has, not just FNAME/LNAME/PHONE
+* Added: Chunked async Mailchimp import — large audiences no longer hit PHP timeouts
+* Added: Import menu now lives under Members → Import
 
 = 2026.05.1 =
 * Changed: Versioning scheme moved to date-based (yyyy.mm.primary.minor) so Free and Pro stay in lockstep

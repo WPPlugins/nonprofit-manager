@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Nonprofit Manager
  * Description: Manage memberships, donations, newsletters and events from one plugin.
- * Version: 2026.05.1
+ * Version: 2026.05.3
  * Author: Eric Rosenberg
  * License: GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -49,6 +49,14 @@ if ( ! empty( $npmp_features['members'] ) ) {
 	require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-members-settings.php';
 	require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-email-settings.php';
 	require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-membership-forms.php';
+
+	// Import wizard: CSV / XLSX / Google Sheets / Mailchimp / Constant Contact.
+	// Capped at npmp_import_max_rows() (default 50) in Free; Pro lifts via filter.
+	require_once plugin_dir_path( __FILE__ ) . 'includes/import/import-cap.php';
+	require_once plugin_dir_path( __FILE__ ) . 'includes/import/mailchimp-api.php';
+	require_once plugin_dir_path( __FILE__ ) . 'includes/import/constant-contact-api.php';
+	require_once plugin_dir_path( __FILE__ ) . 'includes/import/class-import-manager.php';
+	require_once plugin_dir_path( __FILE__ ) . 'includes/import/admin-import.php';
 }
 
 if ( ! empty( $npmp_features['donations'] ) ) {

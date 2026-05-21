@@ -170,11 +170,25 @@ function npmp_render_general_settings_page() {
 	?>
 	<div class="wrap">
 		<h1><?php esc_html_e( 'General Settings', 'nonprofit-manager' ); ?></h1>
-		<p><?php esc_html_e( 'Configure membership levels and form security settings.', 'nonprofit-manager' ); ?></p>
+		<p><?php esc_html_e( 'Configure your organization identity, membership levels, and form security.', 'nonprofit-manager' ); ?></p>
 
 		<?php if ( $updated ) : ?>
 			<div class="updated notice is-dismissible"><p><?php esc_html_e( 'Settings saved.', 'nonprofit-manager' ); ?></p></div>
 		<?php endif; ?>
+
+		<?php
+		/*
+		 * Org identity section. New in 2026.05.8. The tour highlights
+		 * #npmp_org_name on this page as the user's first stop after the
+		 * welcome modal. The form is part of the same <form> that wraps
+		 * the rest of the General Settings page below, so a single Save
+		 * persists everything.
+		 */
+		?>
+		<form method="post" id="npmp-org-settings-form">
+			<?php NPMP_Org_Settings::render_form_section(); ?>
+			<?php submit_button( __( 'Save organization details', 'nonprofit-manager' ), 'primary', 'npmp_save_org_only', false ); ?>
+		</form>
 
 		<?php if ( 'success' === $turnstile_test ) : ?>
 			<div class="updated notice is-dismissible"><p><?php esc_html_e( 'Turnstile configuration test passed! Your keys are valid.', 'nonprofit-manager' ); ?></p></div>

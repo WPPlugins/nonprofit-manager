@@ -3,7 +3,7 @@ Contributors: eric1985
 Tags: nonprofit, donations, membership, email, events
 Requires at least: 6.0
 Tested up to: 6.8.3
-Stable tag: 2026.05.7
+Stable tag: 2026.05.8
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -115,6 +115,11 @@ Free support is available through the WordPress.org support forums. Pro customer
 8. Subscriber notification preference management
 
 == Changelog ==
+
+= 2026.05.8 =
+* Added: Guided product tour for first-time setup. A welcome modal pops up on the first visit after activation, a dismissible admin banner stays visible until the tour completes, and a "Re-run setup tour" link in the Overview header lets admins replay it any time. The tour walks new users through organization identity, email delivery, member import, donation gateway setup, and an orientation of where each feature lives in the admin. Users can leave the tour at any step; progress persists per-user so closing the browser mid-tour resumes correctly.
+* Added: New organization identity data model (npmp_org_settings option). Captures org name, type, EIN, mailing address, contact email, phone — used for donation receipts, email signatures, and the public About widget. Form embedded in General Settings.
+* Added: Tour engine is a self-contained micro-library (~350 lines vanilla JS + 200 lines CSS, zero external dependencies). Same palette and visual treatment as the front-end calendar so the admin and front-end feel like one product.
 
 = 2026.05.7 =
 * Fix: Calendar and events list now render as self-contained white cards instead of inheriting the surrounding page background. On themes that paint a colored background on .entry-content (with a matching light foreground color) the old version produced unreadable white-on-light text; explicit dark text + white backgrounds with !important on the critical visual properties defeat that pattern.

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Nonprofit Manager
  * Description: Manage memberships, donations, newsletters and events from one plugin.
- * Version: 2026.05.7
+ * Version: 2026.05.8
  * Author: Eric Rosenberg
  * License: GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -17,6 +17,12 @@ defined( 'ABSPATH' ) || exit;
 require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-version.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-admin-helpers.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-setup-wizard.php';
+// Guided product tour (modal + spotlight + admin notice) and the org
+// identity data model the tour walks the user through. Both loaded
+// before the admin-settings page so the General Settings render can
+// include the org-identity form section.
+require_once plugin_dir_path( __FILE__ ) . 'includes/onboarding/class-org-settings.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/onboarding/class-tour.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-admin-settings.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-general-settings.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-scripts.php';

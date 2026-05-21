@@ -3,7 +3,7 @@ Contributors: eric1985
 Tags: nonprofit, donations, membership, email, events
 Requires at least: 6.0
 Tested up to: 6.8.3
-Stable tag: 2026.05.8
+Stable tag: 2026.05.9
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -60,7 +60,7 @@ Nonprofit Manager is an all-in-one solution designed to help nonprofit organizat
 
 Upgrade to [Nonprofit Manager Pro](https://nonprofitmanager.ericrosenberg.com/pricing) for advanced capabilities:
 
-* 6 email providers (AWS SES, Brevo, SendGrid, Mailgun, Postmark, SparkPost)
+* 5 email providers: AWS SES (Free + Pro) + Brevo, SendGrid, Mailgun, Postmark (Pro)
 * Recurring donation management with Stripe subscriptions
 * Custom member fields (text, dropdown, checkbox, date, etc.)
 * Email automation workflows (welcome emails, donation receipts, expiry reminders)
@@ -115,6 +115,12 @@ Free support is available through the WordPress.org support forums. Pro customer
 8. Subscriber notification preference management
 
 == Changelog ==
+
+= 2026.05.9 =
+* Changed: AWS SES is now a Free-tier email provider, not Pro. Free already ships the SMTP transport bridge that resolves the regional SES SMTP host automatically; this release just relaxes the Pro-only gate so Free users can select it. Most nonprofits qualify for SES free tier — TechSoup AWS credit plus 62,000 free EC2-originated messages per month makes SES the most generous deliverable provider for new orgs.
+* Removed: SparkPost provider dropped from both Free and Pro (low nonprofit adoption + maintenance cost). Existing installs with SparkPost selected fall back to WordPress Default on next read; their stored API key option remains in the DB but is no longer referenced. Manual removal: delete the npmp_sparkpost_api_key option if you want a clean DB.
+* Changed: Pro email-provider dispatcher now handles four providers (Brevo, SendGrid, Mailgun, Postmark). The unused AWS SES SigV4 HTTP path was removed from Pro — the SMTP transport in Free covers it and the duplicate code path was a maintenance burden.
+* Net result: 5 supported providers (down from 6). Free tier provides WordPress Default + Custom SMTP + AWS SES; Pro adds Brevo + Mailgun + Postmark + SendGrid.
 
 = 2026.05.8 =
 * Added: Guided product tour for first-time setup. A welcome modal pops up on the first visit after activation, a dismissible admin banner stays visible until the tour completes, and a "Re-run setup tour" link in the Overview header lets admins replay it any time. The tour walks new users through organization identity, email delivery, member import, donation gateway setup, and an orientation of where each feature lives in the admin. Users can leave the tour at any step; progress persists per-user so closing the browser mid-tour resumes correctly.

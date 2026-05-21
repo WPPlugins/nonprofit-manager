@@ -45,8 +45,13 @@ function npmp_render_email_settings_page() {
 
 		$provider = sanitize_key( wp_unslash( $_POST['npmp_email_provider'] ?? 'wordpress' ) );
 
-		// Check if trying to use Pro provider without Pro version
-		if ( ! $is_pro && ! in_array( $provider, array( 'wordpress', 'smtp' ), true ) ) {
+		// Pro-only gate. AWS SES moved to Free tier in 2026.05.9 — only the
+		// four API providers (Brevo, Mailgun, Postmark, SendGrid) require Pro.
+		// `npmp_email_pro_only_providers()` is the single source of truth.
+		$pro_only = function_exists( 'npmp_email_pro_only_providers' )
+			? npmp_email_pro_only_providers()
+			: array( 'brevo', 'mailgun', 'postmark', 'sendgrid' );
+		if ( ! $is_pro && in_array( $provider, $pro_only, true ) ) {
 			$errors[] = __( 'The selected email provider requires Nonprofit Manager Pro.', 'nonprofit-manager' );
 			$provider = 'wordpress';
 		}
@@ -110,12 +115,7 @@ function npmp_render_email_settings_page() {
 			if ( '' !== $postmark_key ) {
 				update_option( 'npmp_postmark_api_key', $postmark_key );
 			}
-
-			// SparkPost API key
-			$sparkpost_key = isset( $_POST['npmp_sparkpost_api_key'] ) ? sanitize_text_field( wp_unslash( $_POST['npmp_sparkpost_api_key'] ) ) : '';
-			if ( '' !== $sparkpost_key ) {
-				update_option( 'npmp_sparkpost_api_key', $sparkpost_key );
-			}
+			// SparkPost removed in 2026.05.9; the previous handler block here is gone.
 		}
 
 		$region = sanitize_key( wp_unslash( $_POST['npmp_aws_region'] ?? $new_settings['aws']['region'] ?? 'us-east-1' ) );
@@ -252,19 +252,7 @@ function npmp_render_email_settings_page() {
 			exit;
 		}
 
-		// SparkPost test
-		if (
-			isset( $_POST['npmp_test_sparkpost_nonce'] ) &&
-			wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['npmp_test_sparkpost_nonce'] ) ), 'npmp_test_sparkpost' )
-		) {
-			$result = function_exists( 'npmp_pro_test_sparkpost' ) ? npmp_pro_test_sparkpost() : false;
-			if ( is_wp_error( $result ) ) {
-				wp_safe_redirect( admin_url( 'admin.php?page=npmp_email_settings&provider_test=error&provider_message=' . urlencode( $result->get_error_message() ) ) );
-			} else {
-				wp_safe_redirect( admin_url( 'admin.php?page=npmp_email_settings&provider_test=success&provider_name=SparkPost' ) );
-			}
-			exit;
-		}
+		// SparkPost test block removed in 2026.05.9 (provider dropped).
 	}
 
 	// Handle test email
@@ -696,34 +684,7 @@ function npmp_render_email_settings_page() {
 						</table>
 </div>
 
-					<!-- SparkPost -->
-					<div class="npmp-provider-block npmp-provider-sparkpost" <?php echo 'sparkpost' === $settings['provider'] ? '' : 'style="display:none;"'; ?>>
-						<hr>
-						<h3 style="margin-top: 20px;"><?php esc_html_e( 'SparkPost API Configuration', 'nonprofit-manager' ); ?></h3>
-						<?php
-						if ( function_exists( 'npmp_pro_get_provider_help' ) ) {
-							$help_url = npmp_pro_get_provider_help( 'sparkpost' );
-							if ( ! empty( $help_url ) ) {
-								?>
-								<div class="npmp-provider-help">
-									<p style="margin: 0;">
-										<a href="<?php echo esc_url( $help_url ); ?>" target="_blank"><?php esc_html_e( 'Get your credentials here', 'nonprofit-manager' ); ?> &rarr;</a>
-									</p>
-								</div>
-								<?php
-							}
-						}
-						?>
-						<table class="form-table" style="margin-top: 15px;">
-							<tr>
-								<th><label for="npmp_sparkpost_api_key"><?php esc_html_e( 'API Key', 'nonprofit-manager' ); ?></label></th>
-								<td>
-									<input type="password" id="npmp_sparkpost_api_key" name="npmp_sparkpost_api_key" class="regular-text" autocomplete="new-password" placeholder="<?php echo get_option( 'npmp_sparkpost_api_key', '' ) ? '••••••••' : ''; ?>">
-									<p class="description"><?php esc_html_e( 'Enter your SparkPost API key with Transmissions permission. Leave blank to keep existing key.', 'nonprofit-manager' ); ?></p>
-								</td>
-							</tr>
-						</table>
-</div>
+					<?php /* SparkPost provider UI block removed in 2026.05.9. */ ?>
 				<?php endif; ?>
 
 				<?php submit_button( __( 'Save Email Settings', 'nonprofit-manager' ), 'primary', 'submit', false ); ?>

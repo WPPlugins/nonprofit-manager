@@ -3,7 +3,7 @@ Contributors: eric1985
 Tags: nonprofit, donations, membership, email, events
 Requires at least: 6.0
 Tested up to: 6.8.3
-Stable tag: 2026.05.10
+Stable tag: 2026.05.11
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -115,6 +115,10 @@ Free support is available through the WordPress.org support forums. Pro customer
 8. Subscriber notification preference management
 
 == Changelog ==
+
+= 2026.05.11 =
+* Fix (Pro): Recurring donations from Stripe now persist locally on the first paid invoice. The handler used to silently bail when no local row existed for an incoming Stripe subscription, so donations from new recurring customers were not being recorded at all. The new path auto-creates the local recurring_donations row from the invoice's amount + billing interval + customer email, looking up or creating the supporter as needed (Codex Pro H10). Zero-amount (trial) invoices still skip auto-creation; we catch the next non-zero invoice when the trial converts.
+* Free version bump only (no Free code change) to keep version lockstep.
 
 = 2026.05.10 =
 * Added (Pro): Guided product tour now appends 7 Pro-specific steps after the Free orientation — license activation, Custom Fields, Recurring Donations, Email Automation, and Segments. Pro hooks the npmp_tour_steps filter that the Free tour engine already exposes; no Free changes needed for the integration. On Pro+Free fresh installs the combined tour is 17 steps with one final "you're set" celebration. End-tour available at every step.

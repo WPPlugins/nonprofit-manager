@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Nonprofit Manager
  * Description: Manage memberships, donations, newsletters and events from one plugin.
- * Version: 2026.06.2
+ * Version: 2026.06.3
  * Author: Rosenberg Digital LLC
  * Author URI: https://ericrosenberg.com
  * License: GPL-2.0-or-later
@@ -25,7 +25,6 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/onboarding/class-tour.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-admin-settings.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-general-settings.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-scripts.php';
-require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-blocks.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/activation-hooks.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-captcha.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-content-types.php';
@@ -77,6 +76,7 @@ if ( ! empty( $npmp_features['newsletters'] ) ) {
 if ( ! empty( $npmp_features['calendar'] ) ) {
 	require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-calendar.php';
 	require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-convert-to-event.php';
+	require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-calendar-blocks.php';
 }
 
 if ( ! empty( $npmp_features['social'] ) ) {

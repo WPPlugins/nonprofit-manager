@@ -18,252 +18,6 @@ function npmp_register_events_module() {
 }
 add_action( 'init', 'npmp_register_events_module' );
 
-/* =====================================================================
- * Front-end styling
- *
- * The calendar shortcodes ([npmp_calendar], [npmp_events]) and single-event
- * pages all benefit from a small, theme-friendly stylesheet. We register it
- * once and enqueue lazily — only on requests where the calendar markup will
- * actually appear. That keeps the bytes off every other page on the site.
- *
- * Theme-integration modes (see "Appearance mode" setting):
- *   - auto         : default; loads CSS + inherits theme typography
- *   - full         : same CSS, but data-theme-mode="full" disables the
- *                    color-scheme:dark fallback so an explicit accent wins
- *   - theme-only   : skips enqueuing entirely; site CSS owns everything
- *
- * Pro extends this via three filters:
- *   - npmp_calendar_inline_css   (string)  -> append <style> after the file
- *   - npmp_calendar_settings_fields (array) -> add rows to the settings UI
- *   - npmp_calendar_data_attrs   (array)   -> add extra data-* to wrappers
- * ================================================================== */
-
-/**
- * Default appearance settings. Free customers can change these via the
- * Calendar Settings screen; Pro adds more via the filters listed above.
- *
- * @return array
- */
-function npmp_calendar_default_settings() {
-	return array(
-		'theme_mode'   => 'auto',         // auto | full | theme-only
-		'density'      => 'comfortable',  // compact | comfortable | spacious
-		'accent_color' => '#2271b1',
-		'show_time'    => true,
-	);
-}
-
-/**
- * Fetch saved settings, merged with defaults.
- *
- * @return array
- */
-function npmp_calendar_get_settings() {
-	$saved = get_option( 'npmp_calendar_appearance', array() );
-	if ( ! is_array( $saved ) ) {
-		$saved = array();
-	}
-	$settings = wp_parse_args( $saved, npmp_calendar_default_settings() );
-
-	$valid_modes = array( 'auto', 'full', 'theme-only' );
-	if ( ! in_array( $settings['theme_mode'], $valid_modes, true ) ) {
-		$settings['theme_mode'] = 'auto';
-	}
-
-	$valid_density = array( 'compact', 'comfortable', 'spacious' );
-	if ( ! in_array( $settings['density'], $valid_density, true ) ) {
-		$settings['density'] = 'comfortable';
-	}
-
-	$accent = sanitize_hex_color( $settings['accent_color'] );
-	$settings['accent_color'] = $accent ? $accent : '#2271b1';
-
-	$settings['show_time'] = ! empty( $settings['show_time'] );
-
-	/**
-	 * Filter the resolved calendar settings.
-	 *
-	 * Pro hooks this to layer in per-category overrides.
-	 *
-	 * @param array $settings Resolved settings.
-	 */
-	return apply_filters( 'npmp_calendar_settings', $settings );
-}
-
-/**
- * Register the front-end stylesheet (registered, not enqueued).
- *
- * @return void
- */
-function npmp_calendar_register_assets() {
-	$plugin_file = dirname( __DIR__ ) . '/nonprofit-manager.php';
-	$version     = '2026.05.4';
-	if ( function_exists( 'get_file_data' ) ) {
-		$data = get_file_data( $plugin_file, array( 'Version' => 'Version' ) );
-		if ( ! empty( $data['Version'] ) ) {
-			$version = $data['Version'];
-		}
-	}
-
-	wp_register_style(
-		'npmp-calendar',
-		plugins_url( 'assets/css/calendar.css', dirname( __FILE__ ) ),
-		array(),
-		$version
-	);
-}
-add_action( 'init', 'npmp_calendar_register_assets' );
-
-/**
- * Should the calendar stylesheet be enqueued on this request?
- *
- * Detects shortcode use in the current post, the auto-injected calendar
- * page, and single-event templates. Returns false in "theme-only" mode.
- *
- * @return bool
- */
-function npmp_calendar_should_enqueue() {
-	$settings = npmp_calendar_get_settings();
-	if ( 'theme-only' === $settings['theme_mode'] ) {
-		return false;
-	}
-
-	if ( is_singular( 'npmp_event' ) ) {
-		return true;
-	}
-
-	$page_id = (int) get_option( 'npmp_calendar_page_id', 0 );
-	if ( $page_id && is_page( $page_id ) ) {
-		return true;
-	}
-
-	if ( is_singular() ) {
-		$post = get_post();
-		if ( $post && (
-			has_shortcode( (string) $post->post_content, 'npmp_calendar' )
-			|| has_shortcode( (string) $post->post_content, 'npmp_events' )
-		) ) {
-			return true;
-		}
-	}
-
-	return false;
-}
-
-/**
- * Enqueue + emit the dynamic CSS-custom-property block based on settings.
- *
- * @return void
- */
-function npmp_calendar_maybe_enqueue() {
-	if ( ! npmp_calendar_should_enqueue() ) {
-		return;
-	}
-	npmp_calendar_enqueue_now();
-}
-add_action( 'wp_enqueue_scripts', 'npmp_calendar_maybe_enqueue', 20 );
-
-/**
- * Force-enqueue, called from shortcodes when they actually run (covers
- * shortcodes embedded in widgets / blocks that bypass the has_shortcode
- * scan on $post->post_content).
- *
- * @return void
- */
-function npmp_calendar_enqueue_now() {
-	if ( wp_style_is( 'npmp-calendar', 'enqueued' ) ) {
-		return;
-	}
-
-	$settings = npmp_calendar_get_settings();
-
-	if ( 'theme-only' === $settings['theme_mode'] ) {
-		return;
-	}
-
-	wp_enqueue_style( 'npmp-calendar' );
-
-	$accent      = $settings['accent_color'];
-	$accent_soft = npmp_calendar_hex_to_rgba( $accent, 0.08 );
-	$accent_ring = npmp_calendar_hex_to_rgba( $accent, 0.35 );
-
-	$inline = sprintf(
-		'.npmp-calendar-wrapper,.npmp-events-list,.npmp-event-details{--npmp-cal-accent:%s;--npmp-cal-accent-soft:%s;--npmp-cal-accent-ring:%s;}',
-		esc_attr( $accent ),
-		esc_attr( $accent_soft ),
-		esc_attr( $accent_ring )
-	);
-
-	/**
-	 * Filter the inline CSS appended after the registered stylesheet.
-	 *
-	 * Pro hooks this to add the customer's Custom CSS textarea contents
-	 * and per-category accent overrides.
-	 *
-	 * @param string $inline   Inline CSS so far (CSS custom properties).
-	 * @param array  $settings Resolved settings.
-	 */
-	$inline = apply_filters( 'npmp_calendar_inline_css', $inline, $settings );
-
-	if ( $inline ) {
-		wp_add_inline_style( 'npmp-calendar', $inline );
-	}
-}
-
-/**
- * Convert a #rrggbb hex to an `rgba(r,g,b,a)` string with the given alpha.
- *
- * @param string $hex   Hex color (with or without leading #).
- * @param float  $alpha Alpha 0..1.
- * @return string
- */
-function npmp_calendar_hex_to_rgba( $hex, $alpha ) {
-	$hex = ltrim( (string) $hex, '#' );
-	if ( 3 === strlen( $hex ) ) {
-		$hex = preg_replace( '/(.)/', '$1$1', $hex );
-	}
-	if ( 6 !== strlen( $hex ) || ! ctype_xdigit( $hex ) ) {
-		return 'rgba(34,113,177,' . (float) $alpha . ')';
-	}
-	$r = hexdec( substr( $hex, 0, 2 ) );
-	$g = hexdec( substr( $hex, 2, 2 ) );
-	$b = hexdec( substr( $hex, 4, 2 ) );
-	return sprintf( 'rgba(%d,%d,%d,%s)', $r, $g, $b, rtrim( rtrim( number_format( (float) $alpha, 2, '.', '' ), '0' ), '.' ) );
-}
-
-/**
- * Render the data-* attributes used by calendar.css to switch theme mode,
- * density, and show-time behavior. Also a filter hook for Pro extensions.
- *
- * @return string Attribute string ready to drop into an HTML element.
- */
-function npmp_calendar_data_attrs() {
-	$settings = npmp_calendar_get_settings();
-	$attrs    = array(
-		'data-theme-mode' => $settings['theme_mode'],
-		'data-density'    => $settings['density'],
-		'data-show-time'  => $settings['show_time'] ? 'true' : 'false',
-	);
-
-	/**
-	 * Filter the data-* attributes printed on calendar wrappers.
-	 *
-	 * @param array $attrs Attribute name => value.
-	 * @param array $settings Resolved settings.
-	 */
-	$attrs = apply_filters( 'npmp_calendar_data_attrs', $attrs, $settings );
-
-	$out = '';
-	foreach ( $attrs as $name => $value ) {
-		if ( '' === $value && '0' !== (string) $value ) {
-			continue;
-		}
-		$out .= ' ' . esc_attr( $name ) . '="' . esc_attr( $value ) . '"';
-	}
-	return $out;
-}
-
-
 /**
  * Register the Events admin menu alongside other plugin modules.
  *
@@ -967,23 +721,13 @@ function npmp_calendar_shortcode( $atts ) {
 		$base_url
 	);
 
-	// Force-enqueue here so the stylesheet attaches even when the shortcode
-	// runs from a block, widget, or template part that bypasses the
-	// has_shortcode scan in npmp_calendar_should_enqueue().
-	npmp_calendar_enqueue_now();
-
-	$data_attrs    = npmp_calendar_data_attrs();
-	$prev_label    = wp_date( 'F Y', $prev_month->getTimestamp(), $timezone );
-	$next_label    = wp_date( 'F Y', $next_month->getTimestamp(), $timezone );
-	$current_label = wp_date( 'F Y', $target->getTimestamp(), $timezone );
-
 	ob_start();
 
-	echo '<div class="npmp-calendar-wrapper"' . $data_attrs . '>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $data_attrs is built via esc_attr per key/value.
+	echo '<div class="npmp-calendar-wrapper">';
 	echo '<div class="npmp-calendar-header">';
-	echo '<a class="npmp-calendar-nav npmp-calendar-nav--prev" href="' . esc_url( $prev_link ) . '" aria-label="' . esc_attr( sprintf( /* translators: %s: month label like "April 2026" */ __( 'Go to previous month, %s', 'nonprofit-manager' ), $prev_label ) ) . '"><span aria-hidden="true">&larr;</span> ' . esc_html__( 'Previous', 'nonprofit-manager' ) . '</a>';
-	echo '<h2 class="npmp-calendar-title">' . esc_html( $current_label ) . '</h2>';
-	echo '<a class="npmp-calendar-nav npmp-calendar-nav--next" href="' . esc_url( $next_link ) . '" aria-label="' . esc_attr( sprintf( /* translators: %s: month label like "June 2026" */ __( 'Go to next month, %s', 'nonprofit-manager' ), $next_label ) ) . '">' . esc_html__( 'Next', 'nonprofit-manager' ) . ' <span aria-hidden="true">&rarr;</span></a>';
+	echo '<a class="npmp-calendar-nav npmp-calendar-nav--prev" href="' . esc_url( $prev_link ) . '">&larr; ' . esc_html__( 'Previous', 'nonprofit-manager' ) . '</a>';
+	echo '<h2 class="npmp-calendar-title">' . esc_html( wp_date( 'F Y', $target->getTimestamp(), $timezone ) ) . '</h2>';
+	echo '<a class="npmp-calendar-nav npmp-calendar-nav--next" href="' . esc_url( $next_link ) . '">' . esc_html__( 'Next', 'nonprofit-manager' ) . ' &rarr;</a>';
 	echo '</div>';
 
 	echo '<table class="npmp-calendar-table"><thead><tr>';
@@ -1006,13 +750,11 @@ function npmp_calendar_shortcode( $atts ) {
 			$classes[] = 'npmp-calendar-day--has-events';
 		}
 
-		$is_today      = ( $day_key === $today_key );
-		$aria_current  = $is_today ? ' aria-current="date"' : '';
-		if ( $is_today ) {
+		if ( $day_key === $today_key ) {
 			$classes[] = 'npmp-calendar-day--today';
 		}
 
-		echo '<td class="' . esc_attr( implode( ' ', $classes ) ) . '"' . $aria_current . '>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $aria_current is a hard-coded literal.
+		echo '<td class="' . esc_attr( implode( ' ', $classes ) ) . '">';
 		echo '<div class="npmp-calendar-day-number">' . esc_html( $day ) . '</div>';
 
 		if ( ! empty( $events_by_day[ $day_key ] ) ) {
@@ -1066,16 +808,9 @@ function npmp_calendar_shortcode( $atts ) {
 function npmp_events_shortcode( $atts ) {
 	$atts = shortcode_atts(
 		array(
-			'category'     => '',
-			'limit'        => -1,
-			'past'         => 'false',
-			// Excerpts default to OFF. The old behavior was to dump each
-			// event's full first paragraph into the list, which on a page
-			// like CACC's /events-calendar/ stacked seven multi-paragraph
-			// blocks below the calendar grid. Opt in with `show_excerpt="true"`.
-			'show_excerpt' => 'false',
-			// Optional manual character cap when excerpts ARE shown.
-			'excerpt_chars' => 140,
+			'category' => '',
+			'limit'    => -1,
+			'past'     => 'false',
 		),
 		$atts,
 		'npmp_events'
@@ -1117,19 +852,13 @@ function npmp_events_shortcode( $atts ) {
 
 	$events = new WP_Query( $query_args );
 
-	// Force-enqueue here too — the events list is just as likely to be
-	// embedded in a block / widget as the calendar grid.
-	npmp_calendar_enqueue_now();
-
-	$data_attrs = npmp_calendar_data_attrs();
-
 	if ( ! $events->have_posts() ) {
-		return '<div class="npmp-events-list npmp-events-empty"' . $data_attrs . '>' . esc_html__( 'No events found.', 'nonprofit-manager' ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $data_attrs is built via esc_attr per key/value.
+		return '<div class="npmp-events-list npmp-events-empty">' . esc_html__( 'No events found.', 'nonprofit-manager' ) . '</div>';
 	}
 
 	ob_start();
 
-	echo '<div class="npmp-events-list"' . $data_attrs . '>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $data_attrs is built via esc_attr per key/value.
+	echo '<div class="npmp-events-list">';
 
 	while ( $events->have_posts() ) {
 		$events->the_post();
@@ -1148,20 +877,7 @@ function npmp_events_shortcode( $atts ) {
 			echo '<p class="npmp-event-location">' . esc_html( $location ) . '</p>';
 		}
 
-		// Excerpt is opt-in (see shortcode_atts above). When enabled, cap
-		// the length so a single verbose event description can't dominate
-		// the page — the events list is meant to be scannable.
-		if ( 'true' === strtolower( (string) $atts['show_excerpt'] ) ) {
-			$raw_excerpt = wp_strip_all_tags( (string) get_the_excerpt() );
-			$max         = max( 40, (int) $atts['excerpt_chars'] );
-			if ( $raw_excerpt && mb_strlen( $raw_excerpt ) > $max ) {
-				$raw_excerpt = rtrim( mb_substr( $raw_excerpt, 0, $max ) ) . '…';
-			}
-			if ( $raw_excerpt ) {
-				echo '<div class="npmp-event-excerpt"><p>' . esc_html( $raw_excerpt ) . '</p></div>';
-			}
-		}
-
+		echo '<div class="npmp-event-excerpt">' . wp_kses_post( wpautop( get_the_excerpt() ) ) . '</div>';
 		echo '</article>';
 	}
 
@@ -1191,11 +907,7 @@ function npmp_append_event_details_to_content( $content ) {
 	$location   = $details['location'] ?? '';
 	$url        = $details['url'] ?? '';
 
-	// Single-event page hits this filter — make sure the stylesheet attaches
-	// so the appended details panel picks up our scoped variables.
-	npmp_calendar_enqueue_now();
-
-	$meta  = '<section class="npmp-event-details"' . npmp_calendar_data_attrs() . '>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- data attrs are esc_attr'd.
+	$meta = '<section class="npmp-event-details">';
 	$meta .= '<h2>' . esc_html__( 'Event Details', 'nonprofit-manager' ) . '</h2><ul>';
 
 	if ( $date_label ) {
@@ -1290,49 +1002,6 @@ function npmp_render_event_settings_page() {
 
 	$notices             = array();
 	$current_calendar_id = absint( get_option( 'npmp_calendar_page_id', 0 ) );
-
-	// ---- Handle Appearance form submission ----------------------------
-	if (
-		isset( $_POST['npmp_save_calendar_appearance'] ) &&
-		isset( $_POST['npmp_calendar_appearance_nonce'] ) &&
-		wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['npmp_calendar_appearance_nonce'] ) ), 'npmp_save_calendar_appearance' )
-	) {
-		$incoming = isset( $_POST['npmp_calendar_appearance'] ) && is_array( $_POST['npmp_calendar_appearance'] )
-			? wp_unslash( $_POST['npmp_calendar_appearance'] ) // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- per-key sanitisation below.
-			: array();
-
-		$valid_modes   = array( 'auto', 'full', 'theme-only' );
-		$valid_density = array( 'compact', 'comfortable', 'spacious' );
-
-		$theme_mode  = isset( $incoming['theme_mode'] ) ? sanitize_key( $incoming['theme_mode'] ) : 'auto';
-		$density     = isset( $incoming['density'] ) ? sanitize_key( $incoming['density'] ) : 'comfortable';
-		$accent_raw  = isset( $incoming['accent_color'] ) ? sanitize_text_field( $incoming['accent_color'] ) : '#2271b1';
-		$accent      = sanitize_hex_color( $accent_raw );
-
-		$clean = array(
-			'theme_mode'   => in_array( $theme_mode, $valid_modes, true ) ? $theme_mode : 'auto',
-			'density'      => in_array( $density, $valid_density, true ) ? $density : 'comfortable',
-			'accent_color' => $accent ? $accent : '#2271b1',
-			'show_time'    => ! empty( $incoming['show_time'] ),
-		);
-
-		/**
-		 * Filter raw Appearance POST data before it's persisted. Pro hooks
-		 * this to merge in its own settings (custom CSS, per-category
-		 * colors, etc.) so everything is saved under a single option.
-		 *
-		 * @param array $clean    Sanitised values about to be saved.
-		 * @param array $incoming Raw POST values.
-		 */
-		$clean = apply_filters( 'npmp_calendar_save_appearance', $clean, $incoming );
-
-		update_option( 'npmp_calendar_appearance', $clean );
-
-		$notices[] = array(
-			'type'    => 'success',
-			'message' => __( 'Calendar appearance saved.', 'nonprofit-manager' ),
-		);
-	}
 
 	if (
 		isset( $_POST['npmp_save_calendar_settings'] ) &&
@@ -1469,108 +1138,6 @@ function npmp_render_event_settings_page() {
 	echo '</form>';
 	echo '</div>';
 
-	// Appearance Card --------------------------------------------------
-	$appearance = npmp_calendar_get_settings();
-
-	echo '<div class="card" style="max-width:720px; margin-bottom: 20px;">';
-	echo '<h2 class="title">' . esc_html__( 'Appearance', 'nonprofit-manager' ) . '</h2>';
-	echo '<p class="description" style="margin-top: 0;">' . esc_html__( 'Control how the calendar and event lists look on the front end. Defaults work with most themes; flip to "Theme only" if you prefer to style the calendar entirely in your theme.', 'nonprofit-manager' ) . '</p>';
-
-	echo '<form method="post">';
-	wp_nonce_field( 'npmp_save_calendar_appearance', 'npmp_calendar_appearance_nonce' );
-
-	echo '<table class="form-table" role="presentation"><tbody>';
-
-	// Appearance mode
-	echo '<tr>';
-	echo '<th scope="row"><label for="npmp_calendar_theme_mode">' . esc_html__( 'Appearance mode', 'nonprofit-manager' ) . '</label></th>';
-	echo '<td>';
-	echo '<select id="npmp_calendar_theme_mode" name="npmp_calendar_appearance[theme_mode]">';
-	$mode_options = array(
-		'auto'       => __( 'Auto — use plugin styles and inherit theme colors (recommended)', 'nonprofit-manager' ),
-		'full'       => __( 'Full plugin styles', 'nonprofit-manager' ),
-		'theme-only' => __( 'Theme only — do not load the plugin stylesheet', 'nonprofit-manager' ),
-	);
-	foreach ( $mode_options as $val => $label ) {
-		printf(
-			'<option value="%s"%s>%s</option>',
-			esc_attr( $val ),
-			selected( $appearance['theme_mode'], $val, false ),
-			esc_html( $label )
-		);
-	}
-	echo '</select>';
-	echo '<p class="description">' . esc_html__( 'Pick "Theme only" if your theme already styles the calendar and you want full control via your own CSS.', 'nonprofit-manager' ) . '</p>';
-	echo '</td>';
-	echo '</tr>';
-
-	// Density
-	echo '<tr>';
-	echo '<th scope="row"><label for="npmp_calendar_density">' . esc_html__( 'Density', 'nonprofit-manager' ) . '</label></th>';
-	echo '<td>';
-	echo '<select id="npmp_calendar_density" name="npmp_calendar_appearance[density]">';
-	$density_options = array(
-		'compact'     => __( 'Compact', 'nonprofit-manager' ),
-		'comfortable' => __( 'Comfortable (default)', 'nonprofit-manager' ),
-		'spacious'    => __( 'Spacious', 'nonprofit-manager' ),
-	);
-	foreach ( $density_options as $val => $label ) {
-		printf(
-			'<option value="%s"%s>%s</option>',
-			esc_attr( $val ),
-			selected( $appearance['density'], $val, false ),
-			esc_html( $label )
-		);
-	}
-	echo '</select>';
-	echo '<p class="description">' . esc_html__( 'Compact fits more events per cell; Spacious makes the calendar a hero element on the page.', 'nonprofit-manager' ) . '</p>';
-	echo '</td>';
-	echo '</tr>';
-
-	// Accent color
-	echo '<tr>';
-	echo '<th scope="row"><label for="npmp_calendar_accent_color">' . esc_html__( 'Accent color', 'nonprofit-manager' ) . '</label></th>';
-	echo '<td>';
-	echo '<input type="color" id="npmp_calendar_accent_color" name="npmp_calendar_appearance[accent_color]" value="' . esc_attr( $appearance['accent_color'] ) . '">';
-	echo ' <input type="text" id="npmp_calendar_accent_color_hex" value="' . esc_attr( $appearance['accent_color'] ) . '" class="regular-text" style="width:120px;font-family:monospace;" aria-label="' . esc_attr__( 'Accent color hex value', 'nonprofit-manager' ) . '">';
-	echo '<p class="description">' . esc_html__( 'Used for the "today" highlight, event chips, and the hover state on event links.', 'nonprofit-manager' ) . '</p>';
-	echo '<script>
-		(function(){
-			var picker = document.getElementById("npmp_calendar_accent_color");
-			var hex    = document.getElementById("npmp_calendar_accent_color_hex");
-			if (!picker || !hex) return;
-			picker.addEventListener("input", function(){ hex.value = picker.value; });
-			hex.addEventListener("input", function(){
-				if (/^#[0-9a-f]{6}$/i.test(hex.value)) { picker.value = hex.value; }
-			});
-		})();
-	</script>';
-	echo '</td>';
-	echo '</tr>';
-
-	// Show event time
-	echo '<tr>';
-	echo '<th scope="row">' . esc_html__( 'Show event times', 'nonprofit-manager' ) . '</th>';
-	echo '<td>';
-	echo '<label><input type="checkbox" name="npmp_calendar_appearance[show_time]" value="1"' . checked( $appearance['show_time'], true, false ) . '> ' . esc_html__( 'Display start times in the monthly grid', 'nonprofit-manager' ) . '</label>';
-	echo '<p class="description">' . esc_html__( 'Uncheck to keep event chips title-only (cleaner look for all-day events).', 'nonprofit-manager' ) . '</p>';
-	echo '</td>';
-	echo '</tr>';
-
-	/**
-	 * Action fires inside the Appearance form's <tbody> so Pro can append
-	 * its own rows (Custom CSS textarea, per-category colors, etc.).
-	 *
-	 * @param array $appearance Current settings.
-	 */
-	do_action( 'npmp_calendar_settings_fields', $appearance );
-
-	echo '</tbody></table>';
-
-	submit_button( esc_html__( 'Save Appearance', 'nonprofit-manager' ), 'primary', 'npmp_save_calendar_appearance' );
-	echo '</form>';
-	echo '</div>';
-
 	// Embed Instructions Section
 	echo '<div class="card" style="max-width:720px;">';
 	echo '<h2 class="title">' . esc_html__( 'Embed Instructions', 'nonprofit-manager' ) . '</h2>';
@@ -1669,24 +1236,7 @@ function npmp_auto_inject_calendar_page( $content ) {
 		return $content;
 	}
 
-	// Check the RAW stored post_content, not the filtered $content. By the
-	// time the_content filter chain reaches our priority, do_shortcode has
-	// already converted `[npmp_calendar]` into rendered HTML — so a strpos
-	// against $content never finds the literal shortcode and we'd auto-
-	// append a second calendar on every render (this was producing the
-	// "calendar shows twice" bug on caccventura.com).
-	//
-	// Look at the original post_content from the DB instead. Also bail if
-	// the rendered output already contains a calendar wrapper, which
-	// catches block-editor variants that store the shortcode wrapped in
-	// `<!-- wp:shortcode -->` comments.
-	$raw = (string) get_post_field( 'post_content', $page_id );
-	if (
-		false !== strpos( $raw, '[npmp_calendar' )
-		|| false !== strpos( $raw, '[npmp_events' )
-		|| false !== strpos( $content, 'npmp-calendar-wrapper' )
-		|| false !== strpos( $content, 'npmp-events-list' )
-	) {
+	if ( false !== strpos( $content, '[npmp_calendar' ) ) {
 		return $content;
 	}
 

@@ -2,8 +2,9 @@
 /**
  * Plugin Name: Nonprofit Manager
  * Description: Manage memberships, donations, newsletters and events from one plugin.
- * Version: 2026.05.11
- * Author: Eric Rosenberg
+ * Version: 2026.06.2
+ * Author: Rosenberg Digital LLC
+ * Author URI: https://ericrosenberg.com
  * License: GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  *
@@ -17,10 +18,8 @@ defined( 'ABSPATH' ) || exit;
 require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-version.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-admin-helpers.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-setup-wizard.php';
-// Guided product tour (modal + spotlight + admin notice) and the org
-// identity data model the tour walks the user through. Both loaded
-// before the admin-settings page so the General Settings render can
-// include the org-identity form section.
+// Guided product tour + the org-identity data model it walks through. Loaded
+// before the admin/general settings pages so they can render the org section.
 require_once plugin_dir_path( __FILE__ ) . 'includes/onboarding/class-org-settings.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/onboarding/class-tour.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-admin-settings.php';
@@ -33,6 +32,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-content-types.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/email/helpers.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/email/smtp.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-dashboard-widgets.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-sentry.php';
 
 /* -------------------------------------------------------------------------
  * Feature flags
@@ -56,8 +56,8 @@ if ( ! empty( $npmp_features['members'] ) ) {
 	require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-email-settings.php';
 	require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-membership-forms.php';
 
-	// Import wizard: CSV / XLSX / Google Sheets / Mailchimp / Constant Contact.
-	// Capped at npmp_import_max_rows() (default 50) in Free; Pro lifts via filter.
+	// Member import wizard (CSV / XLSX / Google Sheets / Mailchimp / Constant
+	// Contact). Row-capped in Free via npmp_import_max_rows(); Pro lifts the cap.
 	require_once plugin_dir_path( __FILE__ ) . 'includes/import/import-cap.php';
 	require_once plugin_dir_path( __FILE__ ) . 'includes/import/mailchimp-api.php';
 	require_once plugin_dir_path( __FILE__ ) . 'includes/import/constant-contact-api.php';

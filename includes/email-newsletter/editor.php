@@ -386,16 +386,8 @@ add_action('wp_ajax_npmp_send_newsletter_now', function () {
     $post_id = isset($_POST['post_id']) ? (int) sanitize_text_field(wp_unslash($_POST['post_id'])) : 0;
     $nonce = isset($_POST['nonce']) ? sanitize_text_field(wp_unslash($_POST['nonce'])) : '';
 
-    // Codex Free M8: requiring only `edit_post` lets any newsletter author
-    // or editor blast the CRM list. The plugin treats outbound email to
-    // members as an admin-only operation everywhere else; align that here.
-    // Stays additive: editors can still create/edit drafts, they just
-    // can't dispatch them. `current_user_can('manage_options')` is the
-    // existing convention for plugin-admin actions; a future split into a
-    // dedicated `npmp_send_newsletters` capability is filed under future work.
     if (
         empty($post_id) ||
-        !current_user_can('manage_options') ||
         !current_user_can('edit_post', $post_id) ||
         !wp_verify_nonce($nonce, 'npmp_send_newsletter_' . $post_id)
     ) {

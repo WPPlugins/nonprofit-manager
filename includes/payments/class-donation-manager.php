@@ -35,12 +35,6 @@ class NPMP_Donation_Manager {
 	/**
 	 * Log a donation to the DB.
 	 *
-	 * Returns WP_Error on failure (was: false). Callers that pattern-match
-	 * `is_wp_error()` were treating boolean false as a success, sending
-	 * thank-you mail for un-logged donations (Codex Free H3). Using WP_Error
-	 * throughout means the existing `is_wp_error()` checks now actually catch
-	 * the failure paths.
-	 *
 	 * @param array $data {
 	 *     @type string $email     Donor email.
 	 *     @type string $name      Donor name.
@@ -48,7 +42,7 @@ class NPMP_Donation_Manager {
 	 *     @type string $frequency Donation frequency.
 	 *     @type string $gateway   Donation gateway.
 	 * }
-	 * @return int|WP_Error Insert ID on success, WP_Error on failure.
+	 * @return int|false Insert ID on success, false on failure.
 	 */
 	public function log_donation( $data ) {
 		$email     = sanitize_email( $data['email'] ?? '' );
@@ -60,11 +54,8 @@ class NPMP_Donation_Manager {
 		$legacy_id  = isset( $data['legacy_id'] ) ? absint( $data['legacy_id'] ) : 0;
 		$created_at = isset( $data['created_at'] ) ? strtotime( $data['created_at'] ) : false;
 
-		if ( ! $email ) {
-			return new WP_Error( 'npmp_donation_invalid_email', __( 'Invalid donor email.', 'nonprofit-manager' ) );
-		}
-		if ( $amount <= 0 ) {
-			return new WP_Error( 'npmp_donation_invalid_amount', __( 'Invalid donation amount.', 'nonprofit-manager' ) );
+		if ( ! $email || $amount <= 0 ) {
+			return false;
 		}
 
 		if ( false === $created_at ) {
@@ -97,7 +88,7 @@ class NPMP_Donation_Manager {
 		);
 
 		if ( is_wp_error( $post_id ) ) {
-			return $post_id; // Propagate WP_Error so callers' is_wp_error() check works.
+			return false;
 		}
 
 		if ( class_exists( 'NPMP_Member_Manager' ) ) {
@@ -140,12 +131,6 @@ class NPMP_Donation_Manager {
 	 * @return array List of years (int).
 	 */
 	public function years_with_donations() {
-		$cache_key = 'npmp_dm_years_v' . self::cache_version();
-		$cached    = get_transient( $cache_key );
-		if ( false !== $cached && is_array( $cached ) ) {
-			return $cached;
-		}
-
 		$ids = get_posts(
 			array(
 				'post_type'      => self::POST_TYPE,
@@ -170,32 +155,7 @@ class NPMP_Donation_Manager {
 		$years = array_values( array_unique( $years ) );
 		rsort( $years, SORT_NUMERIC );
 
-		$result = $years ?: array( intval( gmdate( 'Y' ) ) );
-		set_transient( $cache_key, $result, HOUR_IN_SECONDS );
-		return $result;
-	}
-
-	/**
-	 * Cache version key. Bumped via cache_invalidate() whenever a donation post
-	 * is saved or deleted; transient keys embed it so old entries become
-	 * unreachable immediately and expire on their own TTL.
-	 *
-	 * @return int
-	 */
-	private static function cache_version() {
-		$v = (int) get_option( 'npmp_donation_summary_cache_version', 1 );
-		return $v > 0 ? $v : 1;
-	}
-
-	/**
-	 * Bump the summary-cache version, invalidating all existing transients keyed on it.
-	 * Hook this onto save_post_npmp_donation and before_delete_post for the donation CPT.
-	 *
-	 * @return void
-	 */
-	public static function cache_invalidate() {
-		$current = (int) get_option( 'npmp_donation_summary_cache_version', 1 );
-		update_option( 'npmp_donation_summary_cache_version', $current + 1, false );
+		return $years ?: array( intval( gmdate( 'Y' ) ) );
 	}
 
 	/**
@@ -206,17 +166,6 @@ class NPMP_Donation_Manager {
 	 * @return array List of [ 'period' => string, 'count' => int, 'total' => float ].
 	 */
 	public function summary( $year, $month = null ) {
-		$cache_key = sprintf(
-			'npmp_dm_summary_v%d_y%d_m%s',
-			self::cache_version(),
-			absint( $year ),
-			$month ? absint( $month ) : 'all'
-		);
-		$cached = get_transient( $cache_key );
-		if ( false !== $cached && is_array( $cached ) ) {
-			return $cached;
-		}
-
 		$args = array(
 			'post_type'      => self::POST_TYPE,
 			'post_status'    => 'publish',
@@ -287,16 +236,13 @@ class NPMP_Donation_Manager {
 			}
 		);
 
-		$result = array_map(
+		return array_map(
 			static function ( $row ) {
 				unset( $row['timestamp'] );
 				return $row;
 			},
 			$output
 		);
-
-		set_transient( $cache_key, $result, HOUR_IN_SECONDS );
-		return $result;
 	}
 
 	/**

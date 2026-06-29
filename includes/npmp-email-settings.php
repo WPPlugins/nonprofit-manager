@@ -45,13 +45,8 @@ function npmp_render_email_settings_page() {
 
 		$provider = sanitize_key( wp_unslash( $_POST['npmp_email_provider'] ?? 'wordpress' ) );
 
-		// Pro-only gate. AWS SES moved to Free tier in 2026.05.9 — only the
-		// four API providers (Brevo, Mailgun, Postmark, SendGrid) require Pro.
-		// `npmp_email_pro_only_providers()` is the single source of truth.
-		$pro_only = function_exists( 'npmp_email_pro_only_providers' )
-			? npmp_email_pro_only_providers()
-			: array( 'brevo', 'mailgun', 'postmark', 'sendgrid' );
-		if ( ! $is_pro && in_array( $provider, $pro_only, true ) ) {
+		// Check if trying to use Pro provider without Pro version
+		if ( ! $is_pro && ! in_array( $provider, array( 'wordpress', 'smtp' ), true ) ) {
 			$errors[] = __( 'The selected email provider requires Nonprofit Manager Pro.', 'nonprofit-manager' );
 			$provider = 'wordpress';
 		}
@@ -115,7 +110,12 @@ function npmp_render_email_settings_page() {
 			if ( '' !== $postmark_key ) {
 				update_option( 'npmp_postmark_api_key', $postmark_key );
 			}
-			// SparkPost removed in 2026.05.9; the previous handler block here is gone.
+
+			// SparkPost API key
+			$sparkpost_key = isset( $_POST['npmp_sparkpost_api_key'] ) ? sanitize_text_field( wp_unslash( $_POST['npmp_sparkpost_api_key'] ) ) : '';
+			if ( '' !== $sparkpost_key ) {
+				update_option( 'npmp_sparkpost_api_key', $sparkpost_key );
+			}
 		}
 
 		$region = sanitize_key( wp_unslash( $_POST['npmp_aws_region'] ?? $new_settings['aws']['region'] ?? 'us-east-1' ) );
@@ -252,7 +252,19 @@ function npmp_render_email_settings_page() {
 			exit;
 		}
 
-		// SparkPost test block removed in 2026.05.9 (provider dropped).
+		// SparkPost test
+		if (
+			isset( $_POST['npmp_test_sparkpost_nonce'] ) &&
+			wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['npmp_test_sparkpost_nonce'] ) ), 'npmp_test_sparkpost' )
+		) {
+			$result = function_exists( 'npmp_pro_test_sparkpost' ) ? npmp_pro_test_sparkpost() : false;
+			if ( is_wp_error( $result ) ) {
+				wp_safe_redirect( admin_url( 'admin.php?page=npmp_email_settings&provider_test=error&provider_message=' . urlencode( $result->get_error_message() ) ) );
+			} else {
+				wp_safe_redirect( admin_url( 'admin.php?page=npmp_email_settings&provider_test=success&provider_name=SparkPost' ) );
+			}
+			exit;
+		}
 	}
 
 	// Handle test email
@@ -373,17 +385,6 @@ function npmp_render_email_settings_page() {
 			}
 		</style>
 
-		<?php
-		/**
-		 * Render hook above the email-settings form. Pro's
-		 * email-provider wizard (Pro `email-provider-wizard.php`) is the
-		 * only known listener. Before this action existed (Codex Pro H8)
-		 * the wizard hooked an action only fired by Pro's dead shadow
-		 * `npmp-email-settings.php`, so the wizard UI never rendered.
-		 */
-		do_action( 'npmp_email_settings_before_form' );
-		?>
-
 		<form method="post">
 			<?php wp_nonce_field( 'npmp_email_settings', 'npmp_email_settings_nonce' ); ?>
 
@@ -428,7 +429,7 @@ function npmp_render_email_settings_page() {
 									<?php
 									printf(
 										/* translators: %s: URL to upgrade page */
-										wp_kses_post( __( 'Want to use a custom email service? <a href="%s" target="_blank">Upgrade to Nonprofit Manager Pro</a> to unlock all email providers.', 'nonprofit-manager' ) ),
+										wp_kses_post( __( 'Want to use a custom email service? <a href="%s" target="_blank">Upgrade to Nonprofit Manager Pro</a> to use any email provider.', 'nonprofit-manager' ) ),
 										esc_url( npmp_get_upgrade_url() )
 									);
 									?>
@@ -684,7 +685,34 @@ function npmp_render_email_settings_page() {
 						</table>
 </div>
 
-					<?php /* SparkPost provider UI block removed in 2026.05.9. */ ?>
+					<!-- SparkPost -->
+					<div class="npmp-provider-block npmp-provider-sparkpost" <?php echo 'sparkpost' === $settings['provider'] ? '' : 'style="display:none;"'; ?>>
+						<hr>
+						<h3 style="margin-top: 20px;"><?php esc_html_e( 'SparkPost API Configuration', 'nonprofit-manager' ); ?></h3>
+						<?php
+						if ( function_exists( 'npmp_pro_get_provider_help' ) ) {
+							$help_url = npmp_pro_get_provider_help( 'sparkpost' );
+							if ( ! empty( $help_url ) ) {
+								?>
+								<div class="npmp-provider-help">
+									<p style="margin: 0;">
+										<a href="<?php echo esc_url( $help_url ); ?>" target="_blank"><?php esc_html_e( 'Get your credentials here', 'nonprofit-manager' ); ?> &rarr;</a>
+									</p>
+								</div>
+								<?php
+							}
+						}
+						?>
+						<table class="form-table" style="margin-top: 15px;">
+							<tr>
+								<th><label for="npmp_sparkpost_api_key"><?php esc_html_e( 'API Key', 'nonprofit-manager' ); ?></label></th>
+								<td>
+									<input type="password" id="npmp_sparkpost_api_key" name="npmp_sparkpost_api_key" class="regular-text" autocomplete="new-password" placeholder="<?php echo get_option( 'npmp_sparkpost_api_key', '' ) ? '••••••••' : ''; ?>">
+									<p class="description"><?php esc_html_e( 'Enter your SparkPost API key with Transmissions permission. Leave blank to keep existing key.', 'nonprofit-manager' ); ?></p>
+								</td>
+							</tr>
+						</table>
+</div>
 				<?php endif; ?>
 
 				<?php submit_button( __( 'Save Email Settings', 'nonprofit-manager' ), 'primary', 'submit', false ); ?>
@@ -1045,12 +1073,6 @@ class NPMP_Member_Manager {
 			'paged'          => max( 1, absint( $args['paged'] ) ),
 			'posts_per_page' => $per_page,
 			'no_found_rows'  => false,
-			// Bulk-load post meta in one query so the per-row get_post_meta()
-			// calls in hydrate_member_from_post() hit the in-memory cache.
-			// This is WP_Query's default but pin it explicitly so a future
-			// refactor doesn't accidentally reintroduce N+1.
-			'update_post_meta_cache' => true,
-			'update_post_term_cache' => false, // we don't read terms.
 		);
 
 		if ( -1 === $per_page ) {
@@ -1492,57 +1514,38 @@ class NPMP_Member_Manager {
 	/**
 	 * Status summary used on the dashboard.
 	 *
-	 * Codex Free M17: the previous implementation loaded every contact's
-	 * ID then called `get_post_meta()` per row — N+1 query growth that
-	 * made the admin dashboard time out at ~5K members. Replaced with one
-	 * GROUP BY against postmeta, cached for 5 minutes (cleared when
-	 * member rows change via the standard postmeta-changed cache keys).
-	 *
 	 * @return array
 	 */
 	public function get_status_counts() {
-		$cache_key = 'npmp_status_counts_v1';
-		$cached    = wp_cache_get( $cache_key, 'npmp' );
-		if ( false === $cached ) {
-			$cached = get_transient( $cache_key );
-		}
-		if ( is_array( $cached ) ) {
-			return $cached;
-		}
-
-		global $wpdb;
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.SlowDBQuery.slow_db_query_meta_key
-		$rows = $wpdb->get_results(
-			$wpdb->prepare(
-				"SELECT pm.meta_value AS status_value, COUNT(*) AS cnt
-				 FROM {$wpdb->postmeta} pm
-				 INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
-				 WHERE pm.meta_key = %s
-				   AND p.post_type = %s
-				   AND p.post_status = %s
-				 GROUP BY pm.meta_value",
-				'npmp_status',
-				'npmp_contact',
-				'publish'
+		$query = new WP_Query(
+			array(
+				'post_type'      => 'npmp_contact',
+				'post_status'    => 'publish',
+				'posts_per_page' => -1,
+				'fields'         => 'ids',
+				'no_found_rows'  => true,
 			)
 		);
 
 		$stats = array();
-		foreach ( (array) $rows as $row ) {
-			$status = $row->status_value ? $row->status_value : 'subscribed';
-			$stats[ $status ] = (int) ( isset( $stats[ $status ] ) ? $stats[ $status ] : 0 ) + (int) $row->cnt;
+
+		foreach ( $query->posts as $post_id ) {
+			$status = get_post_meta( $post_id, 'npmp_status', true );
+			if ( ! $status ) {
+				$status = 'subscribed';
+			}
+			if ( ! isset( $stats[ $status ] ) ) {
+				$stats[ $status ] = 0;
+			}
+			$stats[ $status ] ++;
 		}
 
-		// Pre-fill known status keys with 0 so callers can index without isset().
 		foreach ( $this->get_statuses() as $key => $label ) { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
 			if ( ! isset( $stats[ $key ] ) ) {
 				$stats[ $key ] = 0;
 			}
 		}
 
-		set_transient( $cache_key, $stats, 5 * MINUTE_IN_SECONDS );
-		wp_cache_set( $cache_key, $stats, 'npmp', 5 * MINUTE_IN_SECONDS );
 		return $stats;
 	}
 

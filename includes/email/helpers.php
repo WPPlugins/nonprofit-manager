@@ -51,10 +51,8 @@ function npmp_email_get_settings() {
 		$settings['smtp']   = wp_parse_args( $settings['smtp'] ?? array(), $defaults['smtp'] );
 		$settings['aws']    = wp_parse_args( $settings['aws'] ?? array(), $defaults['aws'] );
 
-		// Validate provider. SparkPost dropped in 2026.05.9 — installs that
-		// had it selected fall back to wordpress on next read. Their stored
-		// API key option stays in the DB but is harmless (no code reads it).
-		$valid_providers = array( 'wordpress', 'smtp', 'aws_ses', 'brevo', 'sendgrid', 'mailgun', 'postmark' );
+		// Validate provider - include all valid providers
+		$valid_providers = array( 'wordpress', 'smtp', 'aws_ses', 'brevo', 'sendgrid', 'mailgun', 'postmark', 'sparkpost' );
 		$settings['provider'] = in_array( $settings['provider'] ?? '', $valid_providers, true )
 			? $settings['provider']
 			: 'wordpress';
@@ -131,32 +129,23 @@ function npmp_email_migrate_legacy_settings( &$settings ) {
  * @return array
  */
 function npmp_email_get_provider_choices( $include_pro = false ) {
-	// Free-tier providers — available on every install regardless of Pro.
-	// AWS SES is here because Free already ships the SMTP-transport bridge
-	// for it (includes/email/smtp.php resolves the regional SMTP host
-	// automatically) and most nonprofits qualify for SES free tier — TechSoup
-	// AWS credit + 62,000 messages/month free from EC2 makes SES the most
-	// generous deliverable provider for new orgs.
 	$choices = array(
 		'wordpress' => __( 'WordPress Default', 'nonprofit-manager' ),
 		'smtp'      => __( 'Custom SMTP', 'nonprofit-manager' ),
-		'aws_ses'   => __( 'Amazon SES', 'nonprofit-manager' ),
 	);
 
-	// Pro providers (API-based integrations) — alphabetized.
-	// SparkPost dropped in 2026.05.9 (low adoption among nonprofits relative
-	// to maintenance burden; the four remaining providers cover every common
-	// need).
+	// Pro providers (API-based integrations) - alphabetized
 	if ( npmp_is_pro() || $include_pro ) {
 		$pro_providers = array(
-			'brevo'    => __( 'Brevo (Sendinblue)', 'nonprofit-manager' ),
-			'mailgun'  => __( 'Mailgun', 'nonprofit-manager' ),
-			'postmark' => __( 'Postmark', 'nonprofit-manager' ),
-			'sendgrid' => __( 'SendGrid', 'nonprofit-manager' ),
+			'aws_ses'   => __( 'Amazon SES', 'nonprofit-manager' ),
+			'brevo'     => __( 'Brevo (Sendinblue)', 'nonprofit-manager' ),
+			'mailgun'   => __( 'Mailgun', 'nonprofit-manager' ),
+			'postmark'  => __( 'Postmark', 'nonprofit-manager' ),
+			'sendgrid'  => __( 'SendGrid', 'nonprofit-manager' ),
+			'sparkpost' => __( 'SparkPost', 'nonprofit-manager' ),
 		);
 
-		// Add "(Pro)" suffix for Free-tier users so the upgrade path is
-		// visible but the option is gated server-side.
+		// Add "(Pro)" suffix for free version users
 		if ( ! npmp_is_pro() ) {
 			foreach ( $pro_providers as $key => $label ) {
 				$pro_providers[ $key ] = $label . ' ' . __( '(Pro)', 'nonprofit-manager' );
@@ -170,19 +159,6 @@ function npmp_email_get_provider_choices( $include_pro = false ) {
 }
 
 /**
- * Provider keys that require a Pro license to use.
- *
- * Used by the settings page to mark Pro options as disabled for Free
- * users and by the save handler to refuse Pro-only providers from
- * non-Pro installs. AWS SES is intentionally Free.
- *
- * @return string[]
- */
-function npmp_email_pro_only_providers() {
-	return array( 'brevo', 'mailgun', 'postmark', 'sendgrid' );
-}
-
-/**
  * Get provider documentation URLs
  *
  * @param string $provider Provider key.
@@ -190,12 +166,13 @@ function npmp_email_pro_only_providers() {
  */
 function npmp_email_get_provider_docs_url( $provider ) {
 	$urls = array(
-		'smtp'     => 'https://wordpress.org/support/article/settings-email-screen/',
-		'aws_ses'  => 'https://docs.aws.amazon.com/ses/latest/dg/smtp-credentials.html',
-		'brevo'    => 'https://help.brevo.com/hc/en-us/articles/209467485-Configure-your-SMTP-settings',
-		'sendgrid' => 'https://docs.sendgrid.com/for-developers/sending-email/integrating-with-the-smtp-api',
-		'mailgun'  => 'https://documentation.mailgun.com/en/latest/user_manual.html#smtp',
-		'postmark' => 'https://postmarkapp.com/support/article/1008-what-are-the-smtp-settings',
+		'smtp'      => 'https://wordpress.org/support/article/settings-email-screen/',
+		'aws_ses'   => 'https://docs.aws.amazon.com/ses/latest/dg/smtp-credentials.html',
+		'brevo'     => 'https://help.brevo.com/hc/en-us/articles/209467485-Configure-your-SMTP-settings',
+		'sendgrid'  => 'https://docs.sendgrid.com/for-developers/sending-email/integrating-with-the-smtp-api',
+		'mailgun'   => 'https://documentation.mailgun.com/en/latest/user_manual.html#smtp',
+		'postmark'  => 'https://postmarkapp.com/support/article/1008-what-are-the-smtp-settings',
+		'sparkpost' => 'https://developers.sparkpost.com/api/smtp/',
 	);
 
 	return isset( $urls[ $provider ] ) ? $urls[ $provider ] : '';

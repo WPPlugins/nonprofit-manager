@@ -227,7 +227,7 @@ function npmp_mailchimp_suggest_field( $tag, $name = '' ) {
 /**
  * Extract the data center from a Mailchimp API key.
  *
- * A valid key looks like: abcdef1234567890abcdef1234567890-us21
+ * A valid key ends with a dash and the data center slug, e.g. ...-us21.
  *
  * @param string $api_key API key.
  * @return string|WP_Error Data center slug (e.g. "us21").

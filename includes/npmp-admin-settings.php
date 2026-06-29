@@ -66,11 +66,8 @@ function npmp_render_main_plugin_page() {
 				<span class="npmp-pro-badge"><?php esc_html_e( 'Pro', 'nonprofit-manager' ); ?></span>
 			<?php endif; ?>
 			<?php
-			// "Re-run setup tour" link — visible on every visit to the
-			// Overview so admins can replay the guided tour at any time.
-			// Honors NPMP_Tour::class — guarded with class_exists so the
-			// header survives even if the onboarding module is somehow
-			// not loaded (e.g. a custom build that excludes it).
+			// "Re-run setup tour" link (onboarding module); guarded so the
+			// header survives a build that excludes onboarding.
 			if ( class_exists( 'NPMP_Tour' ) ) {
 				echo ' <a href="' . esc_url( admin_url( 'admin.php?page=npmp_main&npmp_tour_restart=1' ) ) . '" class="page-title-action" style="margin-left:8px;">' . esc_html__( 'Re-run setup tour', 'nonprofit-manager' ) . '</a>';
 			}
@@ -83,7 +80,7 @@ function npmp_render_main_plugin_page() {
 		<?php endif; ?>
 
 		<?php if ( $pro_setup_complete ) : ?>
-			<div class="updated notice is-dismissible"><p><?php esc_html_e( 'Pro setup complete! Your premium features are now active.', 'nonprofit-manager' ); ?></p></div>
+			<div class="updated notice is-dismissible"><p><?php esc_html_e( 'Pro setup complete. Your Pro features are active.', 'nonprofit-manager' ); ?></p></div>
 		<?php endif; ?>
 
 		<?php if ( $features_updated ) : ?>
@@ -382,8 +379,8 @@ function npmp_render_main_plugin_page() {
 		<?php if ( ! $is_pro ) : ?>
 			<div class="npmp-upgrade-section">
 				<h2><?php esc_html_e( 'Thank You for Using Nonprofit Manager', 'nonprofit-manager' ); ?></h2>
-				<p><?php esc_html_e( 'The free edition is designed to meet the needs of a wide range of nonprofits. If you need more powerful features and customizations, you can upgrade to Nonprofit Manager Pro for $17 per year.', 'nonprofit-manager' ); ?></p>
-				<p><?php esc_html_e( 'We only offer special nonprofit pricing! That\'s less than $2 per month for a CRM, donation manager, newsletter platform, and event calendar/manager all-in-one inside of your existing WordPress site.', 'nonprofit-manager' ); ?></p>
+				<p><?php esc_html_e( 'The free edition covers what most nonprofits need. Want more features and customization? Nonprofit Manager Pro is $17 a year.', 'nonprofit-manager' ); ?></p>
+				<p><?php esc_html_e( 'That\'s nonprofit pricing — under $2 a month for a CRM, donation manager, newsletter platform, and event calendar, all inside your WordPress site.', 'nonprofit-manager' ); ?></p>
 
 				<div class="npmp-upgrade-box">
 					<h3><?php esc_html_e( 'Upgrade to Nonprofit Manager Pro', 'nonprofit-manager' ); ?></h3>

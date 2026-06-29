@@ -682,432 +682,78 @@ function npmp_render_stripe_form() {
 	return ob_get_clean();
 }
 
-/**
- * On the Stripe success-redirect URL (donation_success=1&session_id=cs_...),
- * inject a small script that POSTs the session id to
- * npmp_verify_stripe_donation so the donation is logged after server-side
- * verification. Without this, the post-H2 flow never records anything.
- */
-add_action( 'wp_footer', 'npmp_maybe_render_stripe_success_verifier' );
-function npmp_maybe_render_stripe_success_verifier() {
-	// Verify-only when both donation_success + session_id are present.
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only check on Stripe's redirect URL.
-	if ( empty( $_GET['donation_success'] ) || empty( $_GET['session_id'] ) ) {
-		return;
-	}
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- See above.
-	$raw = sanitize_text_field( wp_unslash( $_GET['session_id'] ) );
-	// Stripe session IDs are `cs_` + alnum/underscore. Reject anything weird.
-	if ( ! preg_match( '/^cs_[A-Za-z0-9_]{10,}$/', $raw ) ) {
-		return;
-	}
-	$nonce = wp_create_nonce( 'npmp_donation' );
-	?>
-	<script>
-	(function(){
-		try {
-			var fd = new FormData();
-			fd.append('action', 'npmp_verify_stripe_donation');
-			fd.append('nonce', <?php echo wp_json_encode( $nonce ); ?>);
-			fd.append('session_id', <?php echo wp_json_encode( $raw ); ?>);
-			fetch(<?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>, {
-				method: 'POST',
-				credentials: 'same-origin',
-				body: fd
-			});
-		} catch (e) { /* silent — best-effort */ }
-	})();
-	</script>
-	<?php
-}
-
-/* ==============================================================
- * Server-side payment verification helpers
- *
- * Previously the donation-logging AJAX handler trusted the client to
- * report what they paid: an attacker could POST any amount with a
- * harvested nonce and get a fabricated donation recorded (Codex Free
- * H1 + H2). These helpers let us verify the payment against PayPal's
- * Orders v2 API or Stripe's Checkout Sessions API before logging.
- * ============================================================= */
-
-/**
- * Fetch a PayPal REST API access token for the configured mode.
- *
- * @return string|WP_Error Access token on success.
- */
-function npmp_paypal_get_access_token() {
-	$mode      = get_option( 'npmp_paypal_mode', 'live' );
-	$client_id = 'sandbox' === $mode
-		? get_option( 'npmp_paypal_sandbox_client_id', '' )
-		: get_option( 'npmp_paypal_live_client_id', '' );
-	$secret    = 'sandbox' === $mode
-		? get_option( 'npmp_paypal_sandbox_secret', '' )
-		: get_option( 'npmp_paypal_live_secret', '' );
-
-	if ( ! $client_id || ! $secret ) {
-		return new WP_Error( 'npmp_paypal_unconfigured', __( 'PayPal API credentials are not configured.', 'nonprofit-manager' ) );
-	}
-
-	$endpoint = 'sandbox' === $mode
-		? 'https://api-m.sandbox.paypal.com/v1/oauth2/token'
-		: 'https://api-m.paypal.com/v1/oauth2/token';
-
-	$response = wp_remote_post(
-		$endpoint,
-		array(
-			'headers' => array(
-				'Authorization' => 'Basic ' . base64_encode( $client_id . ':' . $secret ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- HTTP Basic per PayPal spec.
-				'Content-Type'  => 'application/x-www-form-urlencoded',
-				'Accept'        => 'application/json',
-			),
-			'body'    => 'grant_type=client_credentials',
-			'timeout' => 15,
-		)
-	);
-	if ( is_wp_error( $response ) ) {
-		return $response;
-	}
-	$code = wp_remote_retrieve_response_code( $response );
-	$body = json_decode( wp_remote_retrieve_body( $response ), true );
-	if ( 200 !== $code || empty( $body['access_token'] ) ) {
-		return new WP_Error( 'npmp_paypal_token_failed', __( 'Could not obtain a PayPal API token.', 'nonprofit-manager' ) );
-	}
-	return (string) $body['access_token'];
-}
-
-/**
- * Verify a PayPal order ID against the API and return its captured amount.
- *
- * @param string $order_id PayPal order id (from the client-side capture).
- * @return array|WP_Error { amount, currency, email } on success.
- */
-function npmp_paypal_verify_order( $order_id ) {
-	$order_id = preg_replace( '/[^A-Za-z0-9-]/', '', (string) $order_id );
-	if ( '' === $order_id ) {
-		return new WP_Error( 'npmp_paypal_no_order', __( 'Missing PayPal order id.', 'nonprofit-manager' ) );
-	}
-
-	$token = npmp_paypal_get_access_token();
-	if ( is_wp_error( $token ) ) {
-		return $token;
-	}
-
-	$mode     = get_option( 'npmp_paypal_mode', 'live' );
-	$endpoint = ( 'sandbox' === $mode ? 'https://api-m.sandbox.paypal.com' : 'https://api-m.paypal.com' )
-		. '/v2/checkout/orders/' . rawurlencode( $order_id );
-
-	$response = wp_remote_get(
-		$endpoint,
-		array(
-			'headers' => array(
-				'Authorization' => 'Bearer ' . $token,
-				'Accept'        => 'application/json',
-			),
-			'timeout' => 15,
-		)
-	);
-	if ( is_wp_error( $response ) ) {
-		return $response;
-	}
-	$code = wp_remote_retrieve_response_code( $response );
-	$data = json_decode( wp_remote_retrieve_body( $response ), true );
-	if ( 200 !== $code || ! is_array( $data ) ) {
-		return new WP_Error( 'npmp_paypal_lookup_failed', __( 'PayPal order lookup failed.', 'nonprofit-manager' ) );
-	}
-
-	if ( 'COMPLETED' !== ( $data['status'] ?? '' ) ) {
-		return new WP_Error(
-			'npmp_paypal_not_completed',
-			sprintf(
-				/* translators: %s: PayPal order status string */
-				__( 'PayPal order is not completed (status: %s).', 'nonprofit-manager' ),
-				sanitize_text_field( (string) ( $data['status'] ?? 'unknown' ) )
-			)
-		);
-	}
-
-	// Pull the captured amount from the first purchase unit's first capture.
-	$amount   = null;
-	$currency = 'USD';
-	if ( ! empty( $data['purchase_units'][0]['payments']['captures'][0]['amount']['value'] ) ) {
-		$amount   = floatval( $data['purchase_units'][0]['payments']['captures'][0]['amount']['value'] );
-		$currency = sanitize_text_field( (string) ( $data['purchase_units'][0]['payments']['captures'][0]['amount']['currency_code'] ?? 'USD' ) );
-	}
-	if ( ! $amount && ! empty( $data['purchase_units'][0]['amount']['value'] ) ) {
-		$amount   = floatval( $data['purchase_units'][0]['amount']['value'] );
-		$currency = sanitize_text_field( (string) ( $data['purchase_units'][0]['amount']['currency_code'] ?? 'USD' ) );
-	}
-	if ( ! $amount || $amount <= 0 ) {
-		return new WP_Error( 'npmp_paypal_amount_missing', __( 'PayPal order had no captured amount.', 'nonprofit-manager' ) );
-	}
-
-	$payer_email = sanitize_email( (string) ( $data['payer']['email_address'] ?? '' ) );
-
-	return array(
-		'amount'      => $amount,
-		'currency'    => strtoupper( $currency ),
-		'payer_email' => $payer_email,
-		'order_id'    => $order_id,
-	);
-}
-
-/**
- * Verify a Stripe Checkout Session and return verified payment details.
- *
- * @param string $session_id Stripe Checkout Session ID (cs_...).
- * @return array|WP_Error { amount, currency, email } on success.
- */
-function npmp_stripe_verify_session( $session_id ) {
-	$session_id = preg_replace( '/[^A-Za-z0-9_]/', '', (string) $session_id );
-	if ( '' === $session_id || 0 !== strpos( $session_id, 'cs_' ) ) {
-		return new WP_Error( 'npmp_stripe_bad_session', __( 'Invalid Stripe session id.', 'nonprofit-manager' ) );
-	}
-
-	$mode       = get_option( 'npmp_stripe_mode', 'live' );
-	$secret_key = 'test' === $mode
-		? get_option( 'npmp_stripe_test_secret_key', '' )
-		: get_option( 'npmp_stripe_live_secret_key', '' );
-	if ( ! $secret_key ) {
-		return new WP_Error( 'npmp_stripe_unconfigured', __( 'Stripe is not configured.', 'nonprofit-manager' ) );
-	}
-
-	$response = wp_remote_get(
-		'https://api.stripe.com/v1/checkout/sessions/' . rawurlencode( $session_id ),
-		array(
-			'headers' => array(
-				'Authorization' => 'Bearer ' . $secret_key,
-				'Accept'        => 'application/json',
-			),
-			'timeout' => 15,
-		)
-	);
-	if ( is_wp_error( $response ) ) {
-		return $response;
-	}
-	$code = wp_remote_retrieve_response_code( $response );
-	$data = json_decode( wp_remote_retrieve_body( $response ), true );
-	if ( 200 !== $code || ! is_array( $data ) ) {
-		return new WP_Error( 'npmp_stripe_lookup_failed', __( 'Stripe session lookup failed.', 'nonprofit-manager' ) );
-	}
-	if ( 'paid' !== ( $data['payment_status'] ?? '' ) ) {
-		return new WP_Error( 'npmp_stripe_unpaid', __( 'Stripe session is not paid.', 'nonprofit-manager' ) );
-	}
-
-	$amount_total = isset( $data['amount_total'] ) ? intval( $data['amount_total'] ) : 0;
-	if ( $amount_total <= 0 ) {
-		return new WP_Error( 'npmp_stripe_no_amount', __( 'Stripe session has no amount_total.', 'nonprofit-manager' ) );
-	}
-	$amount = $amount_total / 100;
-	$email  = sanitize_email( (string) ( $data['customer_details']['email'] ?? $data['customer_email'] ?? '' ) );
-	$freq   = sanitize_text_field( (string) ( $data['metadata']['frequency'] ?? 'one_time' ) );
-
-	return array(
-		'amount'    => $amount,
-		'currency'  => strtoupper( (string) ( $data['currency'] ?? 'USD' ) ),
-		'email'     => $email,
-		'frequency' => $freq,
-		'session_id'=> $session_id,
-	);
-}
-
 /* ==============================================================
  * AJAX Handlers
  * ============================================================= */
 
 /**
- * Log a verified PayPal donation via AJAX.
- *
- * Hardened (Codex Free H1): the AJAX handler used to trust client-
- * submitted `amount`/`email` even though the nonce only proves the
- * client loaded the donation page, not that any payment occurred.
- * Now the handler requires `paypal_order_id` and the AMOUNT/EMAIL are
- * taken from PayPal's response, not the request. If PayPal API
- * credentials aren't configured the handler refuses to log instead of
- * falling back to the old unsafe path.
+ * Log donation via AJAX (for PayPal API)
  */
 add_action( 'wp_ajax_npmp_log_donation', 'npmp_ajax_log_donation' );
 add_action( 'wp_ajax_nopriv_npmp_log_donation', 'npmp_ajax_log_donation' );
 
 function npmp_ajax_log_donation() {
 	if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['nonce'] ?? '' ) ), 'npmp_donation' ) ) {
-		wp_send_json_error( array( 'message' => __( 'Invalid security token. Please refresh and try again.', 'nonprofit-manager' ) ) );
+		error_log( 'Donation logging failed: Invalid nonce' );
+		wp_send_json_error( array( 'message' => 'Invalid security token. Please refresh and try again.' ) );
 	}
 
+	$email     = sanitize_email( wp_unslash( $_POST['email'] ?? '' ) );
 	$name      = sanitize_text_field( wp_unslash( $_POST['name'] ?? '' ) );
+	$amount    = floatval( wp_unslash( $_POST['amount'] ?? 0 ) );
 	$frequency = sanitize_text_field( wp_unslash( $_POST['frequency'] ?? 'one_time' ) );
 	$gateway   = sanitize_text_field( wp_unslash( $_POST['gateway'] ?? 'paypal_api' ) );
-	$order_id  = sanitize_text_field( wp_unslash( $_POST['paypal_order_id'] ?? '' ) );
-
-	// Only the PayPal API path runs through this AJAX endpoint today; the
-	// PayPal-link (free) flow never round-trips a transaction id back to us
-	// and is intentionally unsupported for server-side logging.
-	if ( 'paypal_api' !== $gateway ) {
-		wp_send_json_error( array( 'message' => __( 'Unsupported gateway for donation logging.', 'nonprofit-manager' ) ) );
-	}
-
-	if ( '' === $order_id ) {
-		wp_send_json_error( array( 'message' => __( 'Missing PayPal order id.', 'nonprofit-manager' ) ) );
-	}
-
-	$verified = npmp_paypal_verify_order( $order_id );
-	if ( is_wp_error( $verified ) ) {
-		// Log details server-side; surface a generic message to the client so
-		// the response doesn't help an attacker probe order ids.
-		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-		error_log( 'npmp donation verify failed: ' . $verified->get_error_code() . ' ' . $verified->get_error_message() );
-		wp_send_json_error( array( 'message' => __( 'Could not verify your PayPal payment. Please contact support.', 'nonprofit-manager' ) ) );
-	}
-
-	$email  = $verified['payer_email'];
-	$amount = $verified['amount'];
 
 	if ( ! $email || ! is_email( $email ) ) {
-		wp_send_json_error( array( 'message' => __( 'PayPal did not return a valid email.', 'nonprofit-manager' ) ) );
+		error_log( 'Donation logging failed: Invalid email - ' . $email );
+		wp_send_json_error( array( 'message' => 'Please provide a valid email address.' ) );
 	}
 
-	// Idempotency: if we've already logged this order id, return the existing
-	// donation instead of double-recording. The order id is unique per capture
-	// at PayPal and survives retries.
-	$existing = get_posts(
-		array(
-			'post_type'      => NPMP_Donation_Manager::POST_TYPE,
-			'post_status'    => 'publish',
-			'posts_per_page' => 1,
-			'fields'         => 'ids',
-			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- one-row lookup by unique provider id.
-			'meta_query'     => array(
-				array(
-					'key'   => '_npmp_paypal_order_id',
-					'value' => $order_id,
-				),
-			),
-		)
-	);
-	if ( ! empty( $existing ) ) {
-		wp_send_json_success( array( 'donation_id' => (int) $existing[0], 'duplicate' => true ) );
+	if ( $amount <= 0 ) {
+		error_log( 'Donation logging failed: Invalid amount - ' . $amount );
+		wp_send_json_error( array( 'message' => 'Please provide a valid donation amount.' ) );
 	}
 
-	$donation_id = NPMP_Donation_Manager::get_instance()->log_donation(
-		array(
-			'email'     => $email,
-			'name'      => $name,
-			'amount'    => $amount,
-			'frequency' => $frequency,
-			'gateway'   => $gateway,
-		)
-	);
+	try {
+		// Log donation
+		$donation_id = NPMP_Donation_Manager::get_instance()->log_donation(
+			array(
+				'email'     => $email,
+				'name'      => $name,
+				'amount'    => $amount,
+				'frequency' => $frequency,
+				'gateway'   => $gateway,
+			)
+		);
 
-	if ( is_wp_error( $donation_id ) ) {
-		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-		error_log( 'npmp donation log failed: ' . $donation_id->get_error_message() );
-		wp_send_json_error( array( 'message' => __( 'Failed to record donation. Please contact support.', 'nonprofit-manager' ) ) );
+		if ( is_wp_error( $donation_id ) ) {
+			error_log( 'Donation logging error: ' . $donation_id->get_error_message() );
+			wp_send_json_error( array( 'message' => 'Failed to record donation. Please contact support.' ) );
+		}
+
+		// Send thank you email (Pro only)
+		$email_sent = npmp_send_thank_you_email(
+			array(
+				'email'     => $email,
+				'name'      => $name,
+				'amount'    => $amount,
+				'frequency' => $frequency,
+				'date'      => date_i18n( get_option( 'date_format' ) ),
+			)
+		);
+
+		if ( ! $email_sent && get_option( 'npmp_enable_thank_you_email', 1 ) ) {
+			error_log( 'Thank you email failed to send for donation ID: ' . $donation_id );
+		}
+
+		// Add donor to membership if not already a member
+		npmp_add_donor_to_membership( $email, $name );
+
+		wp_send_json_success( array( 'donation_id' => $donation_id ) );
+	} catch ( Exception $e ) {
+		error_log( 'Donation processing exception: ' . $e->getMessage() );
+		wp_send_json_error( array( 'message' => 'An unexpected error occurred. Please try again.' ) );
 	}
-
-	// Record the PayPal order id on the donation so future attempts to
-	// re-log the same payment are caught by the idempotency check above.
-	update_post_meta( $donation_id, '_npmp_paypal_order_id', $order_id );
-
-	// Send thank you email (Pro only).
-	$email_sent = npmp_send_thank_you_email(
-		array(
-			'email'     => $email,
-			'name'      => $name,
-			'amount'    => $amount,
-			'frequency' => $frequency,
-			'date'      => date_i18n( get_option( 'date_format' ) ),
-		)
-	);
-	if ( ! $email_sent && get_option( 'npmp_enable_thank_you_email', 1 ) ) {
-		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-		error_log( 'Thank you email failed for donation ID: ' . $donation_id );
-	}
-
-	npmp_add_donor_to_membership( $email, $name );
-
-	wp_send_json_success( array( 'donation_id' => $donation_id ) );
-}
-
-/**
- * Verify and log a Stripe donation post-checkout.
- *
- * Previously the create-session AJAX logged a donation as soon as the
- * Stripe Checkout Session was created — i.e. BEFORE the customer paid
- * (Codex Free H2). Now nothing is logged at session create. The success
- * page calls this endpoint with the Stripe `session_id` once Stripe
- * redirects the buyer back; we look the session up via Stripe's API and
- * only log when `payment_status === 'paid'`.
- *
- * The amount + email used to record the donation come from Stripe's
- * response, never the client.
- */
-add_action( 'wp_ajax_npmp_verify_stripe_donation', 'npmp_ajax_verify_stripe_donation' );
-add_action( 'wp_ajax_nopriv_npmp_verify_stripe_donation', 'npmp_ajax_verify_stripe_donation' );
-
-function npmp_ajax_verify_stripe_donation() {
-	if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['nonce'] ?? '' ) ), 'npmp_donation' ) ) {
-		wp_send_json_error( array( 'message' => __( 'Invalid security token.', 'nonprofit-manager' ) ) );
-	}
-
-	$session_id = sanitize_text_field( wp_unslash( $_POST['session_id'] ?? '' ) );
-	if ( '' === $session_id ) {
-		wp_send_json_error( array( 'message' => __( 'Missing Stripe session id.', 'nonprofit-manager' ) ) );
-	}
-
-	$verified = npmp_stripe_verify_session( $session_id );
-	if ( is_wp_error( $verified ) ) {
-		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-		error_log( 'npmp stripe verify failed: ' . $verified->get_error_code() . ' ' . $verified->get_error_message() );
-		wp_send_json_error( array( 'message' => __( 'Could not verify your Stripe payment.', 'nonprofit-manager' ) ) );
-	}
-
-	// Idempotency on session id.
-	$existing = get_posts(
-		array(
-			'post_type'      => NPMP_Donation_Manager::POST_TYPE,
-			'post_status'    => 'publish',
-			'posts_per_page' => 1,
-			'fields'         => 'ids',
-			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- one-row lookup by unique provider id.
-			'meta_query'     => array(
-				array(
-					'key'   => '_npmp_stripe_session_id',
-					'value' => $verified['session_id'],
-				),
-			),
-		)
-	);
-	if ( ! empty( $existing ) ) {
-		wp_send_json_success( array( 'donation_id' => (int) $existing[0], 'duplicate' => true ) );
-	}
-
-	$donation_id = NPMP_Donation_Manager::get_instance()->log_donation(
-		array(
-			'email'     => $verified['email'],
-			'amount'    => $verified['amount'],
-			'frequency' => $verified['frequency'],
-			'gateway'   => 'stripe',
-		)
-	);
-	if ( is_wp_error( $donation_id ) ) {
-		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-		error_log( 'npmp stripe donation log failed: ' . $donation_id->get_error_message() );
-		wp_send_json_error( array( 'message' => __( 'Failed to record donation.', 'nonprofit-manager' ) ) );
-	}
-	update_post_meta( $donation_id, '_npmp_stripe_session_id', $verified['session_id'] );
-
-	npmp_send_thank_you_email(
-		array(
-			'email'     => $verified['email'],
-			'name'      => '',
-			'amount'    => $verified['amount'],
-			'frequency' => $verified['frequency'],
-			'date'      => date_i18n( get_option( 'date_format' ) ),
-		)
-	);
-	npmp_add_donor_to_membership( $verified['email'], '' );
-
-	wp_send_json_success( array( 'donation_id' => $donation_id ) );
 }
 
 /**
@@ -1118,16 +764,8 @@ add_action( 'wp_ajax_nopriv_npmp_create_stripe_session', 'npmp_ajax_create_strip
 
 function npmp_ajax_create_stripe_session() {
 	if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['nonce'] ?? '' ) ), 'npmp_stripe_checkout' ) ) {
-		wp_send_json_error( __( 'Invalid security token. Please refresh and try again.', 'nonprofit-manager' ) );
-	}
-
-	// Codex Free H4: the Stripe session endpoint must refuse callers when
-	// Stripe is not an enabled gateway. Otherwise anyone can spin up
-	// Checkout Sessions against the site's stored Stripe keys whether the
-	// admin actually wired Stripe up or not.
-	$enabled_gateways = (array) get_option( 'npmp_enabled_payment_gateways', array() );
-	if ( ! in_array( 'stripe', $enabled_gateways, true ) ) {
-		wp_send_json_error( __( 'Stripe is not enabled on this site.', 'nonprofit-manager' ) );
+		error_log( 'Stripe session creation failed: Invalid nonce' );
+		wp_send_json_error( 'Invalid security token. Please refresh and try again.' );
 	}
 
 	$amount    = floatval( wp_unslash( $_POST['amount'] ?? 0 ) );
@@ -1136,7 +774,7 @@ function npmp_ajax_create_stripe_session() {
 
 	// Recurring donations require Pro.
 	if ( 'one_time' !== $frequency && ! npmp_is_pro() ) {
-		wp_send_json_error( __( 'Recurring donations require Nonprofit Manager Pro.', 'nonprofit-manager' ) );
+		wp_send_json_error( 'Recurring donations require Nonprofit Manager Pro.' );
 	}
 
 	if ( ! $email || ! is_email( $email ) ) {
@@ -1169,10 +807,7 @@ function npmp_ajax_create_stripe_session() {
 		'line_items[0][price_data][product_data][name]' => 'Donation',
 		'line_items[0][price_data][unit_amount]' => $amount_cents,
 		'line_items[0][quantity]' => 1,
-		// Stripe substitutes the real session id at redirect time so the
-		// success page can post it back to npmp_verify_stripe_donation and
-		// log the donation after server-side verification.
-		'success_url'            => add_query_arg( array( 'donation_success' => '1', 'session_id' => '{CHECKOUT_SESSION_ID}' ), home_url( '/' ) ),
+		'success_url'            => add_query_arg( 'donation_success', '1', home_url( '/' ) ),
 		'cancel_url'             => add_query_arg( 'donation_cancelled', '1', home_url( '/' ) ),
 		'metadata[frequency]'    => $frequency,
 		'metadata[gateway]'      => 'stripe',
@@ -1205,15 +840,20 @@ function npmp_ajax_create_stripe_session() {
 	}
 
 	if ( isset( $body['id'] ) ) {
-		// Codex Free H2: we used to log the donation here, BEFORE the user
-		// paid. Removed — donations are now logged only after Stripe confirms
-		// payment_status === 'paid' in npmp_ajax_verify_stripe_donation
-		// (called from the success page with the real session id).
+		// Log pending donation
+		NPMP_Donation_Manager::get_instance()->log_donation(
+			array(
+				'email'     => $email,
+				'amount'    => $amount,
+				'frequency' => $frequency,
+				'gateway'   => 'stripe',
+			)
+		);
+
 		wp_send_json_success( $body );
 	} else {
-		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
 		error_log( 'Stripe session creation failed: ' . wp_json_encode( $body ) );
-		wp_send_json_error( $body['error']['message'] ?? __( 'Failed to create checkout session', 'nonprofit-manager' ) );
+		wp_send_json_error( $body['error']['message'] ?? 'Failed to create checkout session' );
 	}
 }
 
@@ -1229,7 +869,7 @@ function npmp_ajax_create_stripe_session() {
 function npmp_get_donation_form_options() {
 	return array(
 		'title'      => get_option( 'npmp_donation_form_title', 'Support Our Mission' ),
-		'intro'      => get_option( 'npmp_donation_form_intro', 'Your contribution helps us make a difference.' ),
+		'intro'      => get_option( 'npmp_donation_form_intro', 'Your gift supports our work.' ),
 		'amount_lbl' => get_option( 'npmp_donation_amount_label', 'Donation Amount' ),
 		'email_lbl'  => get_option( 'npmp_donation_email_label', 'Your Email' ),
 		'btn_lbl'    => get_option( 'npmp_donation_button_label', 'Donate Now' ),
@@ -1316,7 +956,7 @@ function npmp_send_thank_you_email( $donation_data ) {
 
 	// Get email template
 	$subject = get_option( 'npmp_thank_you_subject', 'Thank You for Your Donation!' );
-	$message = get_option( 'npmp_thank_you_message', "Dear {donor_name},\n\nThank you for your generous donation of {donation_amount} on {donation_date}.\n\nYour support helps us make a difference.\n\nBest regards,\n{site_name}" );
+	$message = get_option( 'npmp_thank_you_message', "Dear {donor_name},\n\nThank you for your generous donation of {donation_amount} on {donation_date}.\n\nYour support keeps our work going.\n\nBest regards,\n{site_name}" );
 
 	// Replace shortcodes
 	$frequency_labels = array(

@@ -168,19 +168,8 @@ function npmp_recaptcha_verify( $response_field = 'g-recaptcha-response', $thres
 		return false;
 	}
 
-	// Check score (v3 returns a score between 0.0 and 1.0). Allow site owners
-	// to tune the threshold per-action: a donation form might want 0.7 (strict),
-	// a newsletter signup 0.3 (lenient). Without the filter, all forms used the
-	// same hardcoded 0.5 floor.
+	// Check score (v3 returns a score between 0.0 and 1.0)
 	$score = isset( $data['score'] ) ? (float) $data['score'] : 0.0;
-
-	$action    = isset( $data['action'] ) ? (string) $data['action'] : '';
-	$threshold = (float) apply_filters( 'npmp_recaptcha_score_threshold', $threshold, $action, $data );
-	if ( $threshold < 0.0 ) {
-		$threshold = 0.0;
-	} elseif ( $threshold > 1.0 ) {
-		$threshold = 1.0;
-	}
 
 	return $score >= $threshold;
 }
@@ -195,8 +184,8 @@ function npmp_recaptcha_test_keys() {
 		return new WP_Error( 'npmp-recaptcha-missing', __( 'Enter your reCAPTCHA site and secret keys before testing.', 'nonprofit-manager' ) );
 	}
 
-	// For reCAPTCHA v3, we can't test without a valid token from the frontend
-	// So we just verify the keys are present and properly formatted
+	// For reCAPTCHA v3, we can't test without a valid token from the frontend,
+	// so verify the keys are present and well-formed.
 	$site_key   = get_option( 'npmp_recaptcha_site_key', '' );
 	$secret_key = get_option( 'npmp_recaptcha_secret_key', '' );
 

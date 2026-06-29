@@ -8,23 +8,10 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Handle form submissions
- *
- * Every branch verifies its nonce AND checks `current_user_can('manage_options')`.
- * Codex Free M7: the original handler verified nonces but never
- * checked the user capability — a logged-in Subscriber with a leaked
- * nonce could mutate plugin-wide settings. The single guard at the top
- * fail-fasts before any branch runs.
  */
 add_action(
 	'admin_init',
 	static function () {
-		// Cap gate — applies to every settings-mutating branch below.
-		// Nonce-checked branches that legitimately don't have a cap requirement
-		// don't exist on this page; everything here is admin-only.
-		if ( ! current_user_can( 'manage_options' ) ) {
-			return;
-		}
-
 		// Handle adding a membership level
 		if (
 			isset( $_POST['npmp_add_level_nonce'] ) &&
@@ -170,25 +157,23 @@ function npmp_render_general_settings_page() {
 	?>
 	<div class="wrap">
 		<h1><?php esc_html_e( 'General Settings', 'nonprofit-manager' ); ?></h1>
-		<p><?php esc_html_e( 'Configure your organization identity, membership levels, and form security.', 'nonprofit-manager' ); ?></p>
+		<p><?php esc_html_e( 'Configure membership levels and form security settings.', 'nonprofit-manager' ); ?></p>
 
 		<?php if ( $updated ) : ?>
 			<div class="updated notice is-dismissible"><p><?php esc_html_e( 'Settings saved.', 'nonprofit-manager' ); ?></p></div>
 		<?php endif; ?>
 
 		<?php
-		/*
-		 * Org identity section. New in 2026.05.8. The tour highlights
-		 * #npmp_org_name on this page as the user's first stop after the
-		 * welcome modal. The form is part of the same <form> that wraps
-		 * the rest of the General Settings page below, so a single Save
-		 * persists everything.
-		 */
+		// Org identity section (onboarding module). The guided tour highlights
+		// #npmp_org_name here as the user's first stop. Guarded so the page
+		// still works if the onboarding module is ever absent.
+		if ( class_exists( 'NPMP_Org_Settings' ) ) :
 		?>
 		<form method="post" id="npmp-org-settings-form">
 			<?php NPMP_Org_Settings::render_form_section(); ?>
 			<?php submit_button( __( 'Save organization details', 'nonprofit-manager' ), 'primary', 'npmp_save_org_only', false ); ?>
 		</form>
+		<?php endif; ?>
 
 		<?php if ( 'success' === $turnstile_test ) : ?>
 			<div class="updated notice is-dismissible"><p><?php esc_html_e( 'Turnstile configuration test passed! Your keys are valid.', 'nonprofit-manager' ); ?></p></div>

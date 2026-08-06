@@ -3,7 +3,7 @@ Contributors: eric1985
 Tags: nonprofit, donations, membership, fundraising, newsletter
 Requires at least: 6.0
 Tested up to: 7.0
-Stable tag: 2026.07.5
+Stable tag: 2026.08.1
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -12,98 +12,88 @@ The all-in-one WordPress plugin for small nonprofits and clubs. Manage members, 
 
 == Description ==
 
-Nonprofit Manager is the free, all-in-one WordPress plugin for small nonprofits, clubs, and community groups. It brings membership management, donations, email newsletters, and an event calendar together in one place, so you don't have to bolt four separate plugins together to run your organization.
+Nonprofit Manager is the free, all-in-one WordPress plugin for small nonprofits, clubs, and community groups. It brings membership management, online donations, email newsletters, and an event calendar together in one place, so you don't have to bolt four separate plugins together to run your organization.
 
-Most tools do one job. Donation plugins only take donations. Membership plugins only track members. Nonprofit Manager keeps your members and your donors in one system, along with the newsletters and events you send them. The core is free.
+Most tools do one job. Donation plugins only take donations. Membership plugins only track members. Nonprofit Manager keeps your members and donors in one system, right next to the newsletters you send them and the events you invite them to. You spend less time wrangling software and more time on your mission. Learn more at [nonprofitmanager.app](https://nonprofitmanager.app/).
 
-**Core Features:**
+= Features =
 
-* **Membership Management** - Track members, manage membership levels, and keep your community organized
-* **Donation Processing** - Accept one-time donations with PayPal, Venmo, and Stripe
-* **Email Newsletters** - Build and send email campaigns in the Gutenberg block editor
-* **Event Calendar** - Manage and promote nonprofit events with an integrated calendar
-* **Social Sharing** - Auto-share new posts and events to Facebook and X (Twitter)
-* **Subscriber Preferences** - Let subscribers choose instant notifications or weekly digests
-* **Contact Forms** - Customizable membership signup and donation forms
-* **CAPTCHA Protection** - Support for Cloudflare Turnstile and Google reCAPTCHA
+Everything without an asterisk is free. Features marked with an asterisk (*) come with [Nonprofit Manager Pro](https://nonprofitmanager.app/pricing) when you're ready for them.
 
-**Email Newsletter Features:**
+**Members and donors**
 
-* Gutenberg-powered email template builder
-* Reusable email headers and footers
-* Newsletter templates with [email_content] placeholder
-* Send test emails before publishing
-* Email tracking (opens and clicks)
-* Rate limiting to prevent server overload
-* CAN-SPAM compliance footer
+* Track members with membership levels, filtering, and bulk actions
+* Members and donors share one contact list, so you can see anyone's lifetime giving at a glance
+* Add signup and unsubscribe forms to any page as blocks or shortcodes, protected by Cloudflare Turnstile or Google reCAPTCHA
+* Import your existing list from CSV, XLSX, Google Sheets, Mailchimp, or Constant Contact
+* Custom member fields with 8 field types and drag-and-drop ordering*
+* Segment members with an AND/OR condition builder*
 
-**Payment Gateways:**
+**Donations**
 
-* PayPal (Email Link & Smart Button SDK)
-* Venmo
-* Stripe (one-time donations)
-* Recurring donations (Pro)
+* Accept one-time donations through PayPal, Venmo, and Stripe
+* Drop a donation form on any page as a block or shortcode, complete with thank-you messages and donor confirmation emails
+* Every PayPal capture keeps a server-side verification record, so your books always have something to check against
+* Recurring donations*
+* Membership dues auto-billing*
 
-**Social Sharing (New in 2.0):**
+**Newsletters and email**
 
-* Auto-share new posts and events to connected social networks
-* Free: Facebook Pages and X (Twitter)
-* Pro: adds Reddit, Bluesky, Mastodon, Threads, and Nextdoor
-* Customizable share format with {title}, {url}, {excerpt} placeholders
+* Write newsletters in the editor you already know (Gutenberg), with reusable templates, headers, and footers
+* See who opens and clicks, tracked in dedicated tables that won't bloat your database
+* Send yourself a test first, let rate limiting pace large sends, and stay CAN-SPAM compliant
+* One-click unsubscribe with RFC 8058 List-Unsubscribe headers, which Gmail and Yahoo now expect
+* Tell subscribers about new posts and events instantly or in an automatic weekly digest, and let them pick their own preferences
+* Email automation workflows: welcome emails, donation receipts, and expiry reminders*
+* Send through AWS SES, Brevo, SendGrid, Mailgun, Postmark, or SparkPost*
 
-**Subscriber Notification Preferences (New in 2.0):**
+**Events**
 
-* New post email notifications (instant or weekly digest)
-* New event email notifications (instant or weekly digest)
-* Subscriber self-service preference management page
-* Automatic weekly digest emails with recent posts and events
+* Event calendar with Month, Week, and List views, plus Calendar and Upcoming Events blocks for any page
+* iCal feed, quick-add from the dashboard, and one-click convert of any post or page into an event
 
-**Pro Features:**
+**Sharing and outreach**
 
-[Nonprofit Manager Pro](https://nonprofitmanager.ericrosenberg.com/pricing) adds:
-
-* 6 email providers (AWS SES, Brevo, SendGrid, Mailgun, Postmark, SparkPost)
-* Recurring donation management with Stripe subscriptions
-* Custom member fields (text, dropdown, checkbox, date, etc.)
-* Email automation workflows (welcome emails, donation receipts, expiry reminders)
-* Advanced member segmentation with AND/OR condition builder
-* Import members from Mailchimp, Constant Contact, CSV, XLSX, or Google Sheets
-* Social sharing to Reddit, Bluesky, Mastodon, Threads, and Nextdoor
-* Guided email provider setup wizard
-* Priority support
+* Auto-share new posts and events to Facebook and X, with {title}, {url}, {excerpt} placeholders
+* Auto-share to Reddit, Bluesky, Mastodon, Threads, and Nextdoor*
+* Give visitors share buttons and a contact form, each as a block or shortcode
 
 == Installation ==
 
-1. Upload the `nonprofit-manager` folder to `/wp-content/plugins/` or install via the WordPress Plugin Directory.
-2. Activate the plugin through the 'Plugins' menu in WordPress.
-3. Follow the setup wizard to choose which features to enable.
-4. Configure your payment gateways, email settings, and membership levels.
+1. Install from the WordPress Plugin Directory (search for "Nonprofit Manager"), or upload the `nonprofit-manager` folder to `/wp-content/plugins/`.
+2. Activate the plugin from the Plugins menu.
+3. Walk through the setup wizard and turn on only the features you need.
+4. Add your payment details, email settings, and membership levels, and you're ready to welcome supporters.
 
 == Frequently Asked Questions ==
 
+= Is Nonprofit Manager free? =
+
+Yes. Membership management, donations, newsletters, and events are all included in the free plugin, with no trial period or locked screens. [Nonprofit Manager Pro](https://nonprofitmanager.app/pricing) adds features like recurring donations, email automation, and unlimited imports when you need them.
+
 = What payment gateways are supported? =
 
-The free version supports PayPal, Venmo, and Stripe for one-time donations. Recurring donations via Stripe are available with Nonprofit Manager Pro.
+PayPal, Venmo, and Stripe for one-time donations, all in the free plugin. Recurring donations and membership dues auto-billing come with Nonprofit Manager Pro.
 
 = Can I send email newsletters? =
 
-Yes. The built-in newsletter system uses the Gutenberg editor for composing emails, supports reusable templates, and includes open and click tracking.
+Yes. You write newsletters in the Gutenberg editor, reuse templates, headers, and footers, and see who opened and clicked. One-click unsubscribe and a CAN-SPAM footer are built in.
 
 = Does it work with my theme? =
 
-Nonprofit Manager is designed to work with any properly coded WordPress theme. Forms and shortcodes adapt to your theme's styling.
+Yes. Nonprofit Manager works with any properly coded WordPress theme, and its forms and shortcodes pick up your theme's styling automatically.
 
 = Can I convert existing posts into events? =
 
-Yes. Version 2.0 adds a "Convert to Event" action on any post or page. It creates an event with the same content and lets you set the date, time, and location.
+Yes. Use the "Convert to Event" action on any post or page. It carries your content over and lets you set the date, time, and location.
 
 = How do I import my existing email list? =
 
-With Nonprofit Manager Pro, go to Nonprofit Manager > Import. You can import from CSV, XLSX, Google Sheets, Mailchimp, or Constant Contact, and it auto-detects your columns.
+Go to Nonprofit Manager > Import and choose CSV, XLSX, Google Sheets, Mailchimp, or Constant Contact. The importer detects your columns for you. The free plugin imports up to 50 supporters per job, and Pro removes the cap.
 
 = Where can I get support? =
 
-Free support is available through the WordPress.org support forums. Pro customers receive priority support via email at support@ericrosenberg.com.
+Ask in the WordPress.org support forums and we'll help. Pro customers also get priority email support at support@nonprofitmanager.app.
 
 == Screenshots ==
 
@@ -117,6 +107,11 @@ Free support is available through the WordPress.org support forums. Pro customer
 8. Subscriber notification preference management
 
 == Changelog ==
+
+= 2026.08.1 =
+* Changed: Nonprofit Manager has a new home at [nonprofitmanager.app](https://nonprofitmanager.app/). Upgrade, account, and support links throughout the plugin now point there. Old links redirect, so nothing breaks on existing installs.
+* Improved: Refreshed the plugin listing with a single comprehensive feature list covering both free and Pro.
+* Housekeeping: Kept in lockstep with Nonprofit Manager Pro 2026.08.1, which moves license activation and updates to the new domain.
 
 = 2026.07.5 =
 * Fixed: The Social Sharing settings page no longer shows a "Sorry, you are not allowed to access this page" error for administrators. It was a menu load-order problem, not a permissions one, so the page now opens normally.
@@ -254,6 +249,9 @@ Free support is available through the WordPress.org support forums. Pro customer
 * Setup wizard
 
 == Upgrade Notice ==
+
+= 2026.08.1 =
+Maintenance update. The plugin's home moved to nonprofitmanager.app and all links now point there. Old links redirect, so existing installs keep working.
 
 = 2026.07.4 =
 Recommended update. Fixes "Force From Address" incorrectly rewriting mail from other plugins, batches the weekly digest so large lists can't stall it, cuts memory use on large CSV/XLSX imports, and moves newsletter tracking off wp_posts onto dedicated tables.

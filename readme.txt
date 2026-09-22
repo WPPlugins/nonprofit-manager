@@ -3,7 +3,7 @@ Contributors: eric1985
 Tags: nonprofit, donations, membership, fundraising, newsletter
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 2026.09.19
+Stable tag: 2026.09.20
 Requires PHP: 8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -32,10 +32,11 @@ Everything without an asterisk is free. Features marked with an asterisk (*) com
 **Donations**
 
 * Accept one-time donations through PayPal, Venmo, and Stripe
-* Drop a donation form on any page as a block or shortcode, complete with thank-you messages and donor confirmation emails
-* Every PayPal capture keeps a server-side verification record, so your books always have something to check against
+* Drop a donation form on any page as a block or shortcode, with a thank-you message on the page
 * Recurring donations*
 * Membership dues auto-billing*
+* Donor thank-you emails with the gift amount and date*
+* PayPal Smart Buttons, with a server-side verification record for every capture*
 
 **Newsletters and email**
 
@@ -45,7 +46,7 @@ Everything without an asterisk is free. Features marked with an asterisk (*) com
 * One-click unsubscribe with RFC 8058 List-Unsubscribe headers, which Gmail and Yahoo now expect
 * Tell subscribers about new posts and events instantly or in an automatic weekly digest, and let them pick their own preferences
 * Email automation workflows: welcome emails, donation receipts, and expiry reminders*
-* Send through AWS SES, Brevo, SendGrid, Mailgun, Postmark, or SparkPost*
+* Send through AWS SES, Brevo, SendGrid, Mailgun, or Postmark*
 
 **Events**
 
@@ -80,7 +81,7 @@ If you turn on a captcha, form submissions are verified with Cloudflare Turnstil
 
 **List imports (only when you run one)**
 
-Importing from Mailchimp or Constant Contact reads your list using the API key you supply. Mailchimp: https://mailchimp.com/legal/terms/ and https://mailchimp.com/legal/privacy/ Constant Contact: https://www.constantcontact.com/legal/terms-of-service and https://www.constantcontact.com/legal/privacy-statement
+Importing from Mailchimp or Constant Contact reads your list using the API key you supply. Mailchimp: https://mailchimp.com/legal/terms/ and https://www.intuit.com/privacy/statement/ Constant Contact: https://www.constantcontact.com/legal/terms-of-service and https://www.constantcontact.com/legal/privacy-statement
 
 **Social sharing (only when you connect an account)**
 
@@ -117,11 +118,11 @@ Yes. Use the "Convert to Event" action on any post or page. It carries your cont
 
 = How do I import my existing email list? =
 
-Go to Nonprofit Manager > Import and choose CSV, XLSX, Google Sheets, Mailchimp, or Constant Contact. The importer detects your columns for you. The free plugin imports up to 50 supporters per job, and Pro removes the cap.
+Go to Membership > Import and choose CSV, XLSX, Google Sheets, Mailchimp, or Constant Contact. The importer detects your columns for you. The free plugin imports up to 50 supporters per job, and Pro removes the cap.
 
 = Where can I get support? =
 
-Ask in the WordPress.org support forums and we'll help. Pro customers also get priority email support at support@nonprofitmanager.app.
+Ask in the WordPress.org support forums and we'll help. Pro includes email support at support@nonprofitmanager.app, with priority replies on the Multi-Site and Developer plans.
 
 == Screenshots ==
 
@@ -135,6 +136,11 @@ Ask in the WordPress.org support forums and we'll help. Pro customers also get p
 8. Subscriber notification preference management
 
 == Changelog ==
+
+= 2026.09.20 =
+* Fixed: Constant Contact imports brought in no contacts. The importer read an email field that Constant Contact's current API no longer sends, so every contact failed the email check. Contacts now arrive with their email address, people who unsubscribed in Constant Contact come in as unsubscribed, and deleted contacts stay out.
+* Removed: SparkPost as an email sending service. It stopped sending in version 2026.05.9, but the settings screen still offered it. A site that still has it selected sends through WordPress's default mail and now sees a notice asking it to pick another service.
+* Changed: While the import wizard runs, Nonprofit Manager Pro's automations don't send, so importing a list doesn't email everyone on it.
 
 = 2026.09.19 =
 * Added: Stripe card payments in the free version. Turn on Stripe in the donation payment settings, paste your API keys, and donors can give by card. One-time gifts are free. Monthly giving and membership dues billing through Stripe stay in Nonprofit Manager Pro.
@@ -360,6 +366,9 @@ Ask in the WordPress.org support forums and we'll help. Pro customers also get p
 * Setup wizard
 
 == Upgrade Notice ==
+
+= 2026.09.20 =
+Constant Contact imports now bring in your contacts, with opt-outs carried over. SparkPost is no longer offered as an email service.
 
 = 2026.09.19 =
 Stripe card payments are now part of the free version for one-time gifts. Monthly giving stays in Pro.

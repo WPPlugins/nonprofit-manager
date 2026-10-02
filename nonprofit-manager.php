@@ -3,7 +3,7 @@
  * Plugin Name: Nonprofit Manager
  * Plugin URI: https://nonprofitmanager.app/
  * Description: Manage memberships, donations, newsletters and events from one plugin.
- * Version: 2026.10.1
+ * Version: 2026.10.2
  * Requires at least: 6.0
  * Requires PHP: 8.1
  * Author: Rosenberg Digital LLC
@@ -20,6 +20,8 @@ defined( 'ABSPATH' ) || exit;
  * Core components (always loaded)
  * ---------------------------------------------------------------------- */
 require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-version.php';
+// Site currency: formatting, gateway minor units, minimums. Pro calls these too.
+require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-currency.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/npmp-admin-helpers.php';
 // Membership Manager role + npmp_staff_cap(). Loaded before any screen that
 // registers a menu or handler against the staff capability.

@@ -13,6 +13,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/social-sharing/hashtags.php';
+
 /* =========================================================================
  * New shortcode 1: [npmp_social_share] · share-this-page buttons
  * ====================================================================== */
@@ -65,6 +67,16 @@ function npmp_social_share_shortcode( $atts ) {
 		$title = is_singular() ? get_the_title() : get_bloginfo( 'name' );
 	}
 
+	// On an event's own page, the X button carries the event's tags as
+	// hashtags, the way our own shares to X do.
+	$hashtags = array();
+	if ( '' === trim( (string) $atts['url'] ) && is_singular( 'npmp_event' ) && taxonomy_exists( 'npmp_event_tag' ) ) {
+		$terms = get_the_terms( get_the_ID(), 'npmp_event_tag' );
+		if ( is_array( $terms ) ) {
+			$hashtags = npmp_social_hashtags( wp_list_pluck( $terms, 'name' ) );
+		}
+	}
+
 	$enc_url   = rawurlencode( $url );
 	$enc_title = rawurlencode( wp_strip_all_tags( $title ) );
 	$defs      = npmp_social_share_networks();
@@ -84,7 +96,7 @@ function npmp_social_share_shortcode( $atts ) {
 	$items = '';
 	foreach ( $wanted as $key ) {
 		if ( 'copy' === $key ) {
-			$items .= '<li><button type="button" class="npmp-share-btn npmp-share-copy" data-npmp-share-url="' . esc_attr( $url ) . '">'
+			$items .= '<li><button type="button" class="npmp-share-btn npmp-share-copy" data-npmp-share-url="' . esc_attr( $url ) . '" data-npmp-copied="' . esc_attr__( 'Copied', 'nonprofit-manager' ) . '">'
 				. esc_html__( 'Copy link', 'nonprofit-manager' ) . '</button></li>';
 			continue;
 		}
@@ -92,6 +104,10 @@ function npmp_social_share_shortcode( $atts ) {
 			continue;
 		}
 		$href   = str_replace( array( '{url}', '{title}' ), array( $enc_url, $enc_title ), $defs[ $key ]['intent'] );
+		if ( 'x' === $key && $hashtags ) {
+			// X's intent takes the names without the #, separated by commas.
+			$href .= '&hashtags=' . rawurlencode( implode( ',', array_map( static function ( $tag ) { return ltrim( $tag, '#' ); }, $hashtags ) ) );
+		}
 		$newtab = $defs[ $key ]['newtab'] ? ' target="_blank" rel="noopener nofollow"' : '';
 		$items .= '<li><a class="npmp-share-btn npmp-share-' . esc_attr( $key ) . '" href="' . esc_url( $href ) . '"' . $newtab . '>'
 			. esc_html( $defs[ $key ]['label'] ) . '</a></li>';
@@ -153,7 +169,7 @@ function npmp_contact_form_shortcode( $atts ) {
 		$status = sanitize_key( wp_unslash( $_GET['npmp_contact'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$reason = isset( $_GET['npmp_contact_reason'] ) ? sanitize_key( wp_unslash( $_GET['npmp_contact_reason'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		if ( 'success' === $status ) {
-			$banner = '<div class="npmp-form-banner npmp-status-success" role="status"><p>' . esc_html__( 'Thanks. Your message has been sent.', 'nonprofit-manager' ) . '</p></div>';
+			$banner = '<div class="npmp-form-banner npmp-status-success" role="status"><p>' . esc_html__( 'Thanks. We got your message.', 'nonprofit-manager' ) . '</p></div>';
 		} elseif ( 'error' === $status ) {
 			// Tell the sender what actually went wrong instead of one
 			// generic failure line for every cause.
@@ -161,9 +177,10 @@ function npmp_contact_form_shortcode( $atts ) {
 				'captcha' => __( 'Please complete the spam protection check and send your message again.', 'nonprofit-manager' ),
 				'email'   => __( 'Please enter a valid email address and try again.', 'nonprofit-manager' ),
 				'fields'  => __( 'Please fill in your name, email, and message, then try again.', 'nonprofit-manager' ),
-				'send'    => __( 'Your message could not be delivered. Please try again in a few minutes or email us directly.', 'nonprofit-manager' ),
+				'send'    => __( 'We couldn\'t send your message. Please try again in a few minutes or email us directly.', 'nonprofit-manager' ),
+				'busy'    => __( 'We got too many messages in a short time. Please try again in an hour.', 'nonprofit-manager' ),
 			);
-			$text   = isset( $messages[ $reason ] ) ? $messages[ $reason ] : __( 'Sorry, your message could not be sent. Please check the fields and try again.', 'nonprofit-manager' );
+			$text   = isset( $messages[ $reason ] ) ? $messages[ $reason ] : __( 'We couldn\'t send your message. Please check the fields and try again.', 'nonprofit-manager' );
 			$banner = '<div class="npmp-form-banner npmp-status-error" role="alert"><p>' . esc_html( $text ) . '</p></div>';
 		}
 	}
@@ -196,6 +213,21 @@ function npmp_contact_form_shortcode( $atts ) {
 	return $html;
 }
 add_shortcode( 'npmp_contact_form', 'npmp_contact_form_shortcode' );
+
+/**
+ * The Reply-To header for a contact message. wp_mail() splits Reply-To on
+ * every comma, quoted or not, so a name like "Smith, Jo" turned into two
+ * broken addresses. The name keeps only characters that can't split or
+ * break the header.
+ *
+ * @param string $name  Sender name, already sanitized.
+ * @param string $email Sender email, already validated.
+ * @return string
+ */
+function npmp_contact_form_reply_to( $name, $email ) {
+	$name = trim( (string) preg_replace( '/\s+/', ' ', str_replace( array( ',', ';', '"', '<', '>', '\\' ), ' ', (string) $name ) ) );
+	return 'Reply-To: ' . ( '' !== $name ? $name . ' ' : '' ) . '<' . $email . '>';
+}
 
 /**
  * Handle a contact-form submission, then redirect back with a status flag.
@@ -239,6 +271,16 @@ function npmp_contact_form_handle() {
 		exit;
 	}
 
+	// Every message mails the site's inbox, and anyone holding the page's
+	// nonce can post the form. We cap messages per visitor and site-wide,
+	// the same way the signup form does, so a script can't flood the inbox.
+	// Both caps take the npmp_rate_limit_max filter ('contact_form' and
+	// 'contact_form_site'). Only a message we'd send counts.
+	if ( ! npmp_rate_limit_allows( 'contact_form', 10, HOUR_IN_SECONDS ) || ! npmp_rate_limit_allows( 'contact_form_site', 100, HOUR_IN_SECONDS, 'site' ) ) {
+		wp_safe_redirect( add_query_arg( array( 'npmp_contact' => 'error', 'npmp_contact_reason' => 'busy' ), $redirect ) );
+		exit;
+	}
+
 	$site      = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
 	$recipient = npmp_contact_form_recipient();
 	$headline  = '' !== $subject ? $subject : sprintf(
@@ -254,7 +296,7 @@ function npmp_contact_form_handle() {
 		__( 'Email', 'nonprofit-manager' ),
 		$email
 	);
-	$headers = array( 'Reply-To: ' . $name . ' <' . $email . '>' );
+	$headers = array( npmp_contact_form_reply_to( $name, $email ) );
 
 	$sent = npmp_send_mail( $recipient, '[' . $site . '] ' . $headline, $body, $headers );
 
@@ -359,6 +401,12 @@ function npmp_content_register_blocks() {
 				'signup'      => function_exists( 'npmp_email_signup_shortcode' ),
 				'unsubscribe' => function_exists( 'npmp_email_unsubscribe_shortcode' ),
 				'donation'    => function_exists( 'npmp_render_donation_form' ),
+				// Editor titles that follow the kind of group (npmp-org-type.php).
+				'labels'      => array(
+					'donationForm'        => sprintf( /* translators: %s: singular word for a donation, such as Donation or Contribution. */ __( '%s Form', 'nonprofit-manager' ), npmp_label( 'donation' ) ),
+					'donationDescription' => sprintf( /* translators: %s: lowercase singular word for a donation, such as donation or contribution. */ __( 'Your %s form with the payment options you have enabled.', 'nonprofit-manager' ), npmp_label( 'donation_lc' ) ),
+					'donation'            => npmp_label( 'donation_lc' ),
+				),
 			)
 		) . ';',
 		'before'
@@ -369,10 +417,23 @@ add_action( 'init', 'npmp_content_register_blocks' );
 /**
  * Render the email-signup block via its shortcode.
  *
+ * @param array $attributes Block attributes.
  * @return string
  */
-function npmp_email_signup_block_render() {
-	return function_exists( 'npmp_email_signup_shortcode' ) ? npmp_email_signup_shortcode() : '';
+function npmp_email_signup_block_render( $attributes = array() ) {
+	if ( ! function_exists( 'npmp_email_signup_shortcode' ) ) {
+		return '';
+	}
+	/**
+	 * Filter the shortcode attributes the Email Signup block hands to
+	 * [npmp_email_signup]. Pro registers a `groups` block attribute (through
+	 * core's `register_block_type_args`) and copies it across here.
+	 *
+	 * @param array $atts       Attributes for npmp_email_signup_shortcode() (none in free).
+	 * @param array $attributes The block's own attributes.
+	 */
+	$atts = apply_filters( 'npmp_email_signup_block_atts', array(), is_array( $attributes ) ? $attributes : array() );
+	return npmp_email_signup_shortcode( is_array( $atts ) ? $atts : array() );
 }
 
 /**

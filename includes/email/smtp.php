@@ -16,29 +16,15 @@ defined( 'ABSPATH' ) || exit;
 function npmp_email_apply_transport( $phpmailer ) {
 	$settings = npmp_email_get_settings();
 	$provider = $settings['provider'];
+	$smtp     = npmp_email_get_transport_smtp( $settings );
 
-	if ( ! npmp_email_provider_requires_smtp( $settings ) ) {
+	if ( null === $smtp ) {
 		return;
 	}
 
-	$smtp = $settings['smtp'];
-
-	if ( 'aws_ses' === $provider ) {
-		$region = $settings['aws']['region'] ?? 'us-east-1';
-		if ( empty( $smtp['host'] ) ) {
-			$smtp['host'] = npmp_email_get_aws_smtp_host( $region );
-		}
-		if ( empty( $smtp['port'] ) ) {
-			$smtp['port'] = 587;
-		}
-		if ( empty( $smtp['encryption'] ) ) {
-			$smtp['encryption'] = 'tls';
-		}
-	}
-
-	$host     = trim( $smtp['host'] );
-	$username = trim( $smtp['username'] );
-	$password = trim( $smtp['password'] );
+	$host     = trim( (string) $smtp['host'] );
+	$username = trim( (string) $smtp['username'] );
+	$password = trim( (string) $smtp['password'] );
 	$port     = (int) $smtp['port'];
 
 	if ( '' === $host || '' === $username || '' === $password || $port <= 0 ) {
@@ -52,6 +38,8 @@ function npmp_email_apply_transport( $phpmailer ) {
 		return;
 	}
 
+	// The connection carries every message the site sends, so WordPress's
+	// own notices and other plugins' mail reach the inbox too.
 	$phpmailer->isSMTP();
 	$phpmailer->Host       = $host;
 	$phpmailer->Port       = $port;
@@ -67,8 +55,16 @@ function npmp_email_apply_transport( $phpmailer ) {
 		$phpmailer->Password = '';
 	}
 
+	// The From rewrite is narrower than the connection. Only Nonprofit
+	// Manager's own mail takes the configured From, unless the site turned on
+	// "Send all site email from this address". Everything else keeps the From
+	// that wp_mail() already set (WordPress's default or the sender's own).
+	if ( ! npmp_email_from_applies( $settings ) ) {
+		return;
+	}
+
 	$from_email = $settings['from_email'];
-	$from_name  = $settings['from_name'];
+	$from_name  = npmp_mail_from_name_override() ? npmp_mail_from_name_override() : $settings['from_name'];
 
 	if ( $from_email && $from_name ) {
 		$phpmailer->setFrom( $from_email, $from_name, false );
@@ -83,22 +79,23 @@ function npmp_email_apply_transport( $phpmailer ) {
 add_action( 'phpmailer_init', 'npmp_email_apply_transport' );
 
 /**
- * Enforce From email address if configured. Only rewrites mail this plugin
- * sends via npmp_send_mail() (see includes/email/helpers.php). A plain
- * wp_mail() call from core WordPress or another plugin is left alone, even
- * when force_from is on.
+ * Enforce the configured From address. Rewrites mail this plugin sends via
+ * npmp_send_mail() (see includes/email/helpers.php) when force_from is on,
+ * and every message on the site only when the admin turned on "Send all site
+ * email from this address" (from_all_mail). A plain wp_mail() call from core
+ * WordPress or another plugin keeps its own From otherwise.
  *
  * @param string $value Original email.
  * @return string
  */
 function npmp_email_filter_from_address( $value ) {
-	if ( ! npmp_is_internal_mail_send() ) {
+	$settings = npmp_email_get_settings();
+
+	if ( ! npmp_email_from_applies( $settings ) ) {
 		return $value;
 	}
 
-	$settings = npmp_email_get_settings();
-
-	if ( empty( $settings['force_from'] ) ) {
+	if ( empty( $settings['from_all_mail'] ) && empty( $settings['force_from'] ) ) {
 		return $value;
 	}
 
@@ -108,21 +105,28 @@ function npmp_email_filter_from_address( $value ) {
 add_filter( 'wp_mail_from', 'npmp_email_filter_from_address' );
 
 /**
- * Enforce From name if configured. Same internal-send scoping as
+ * Enforce the configured From name. Same scoping as
  * npmp_email_filter_from_address() above.
  *
  * @param string $value Original name.
  * @return string
  */
 function npmp_email_filter_from_name( $value ) {
-	if ( ! npmp_is_internal_mail_send() ) {
+	$settings = npmp_email_get_settings();
+
+	if ( ! npmp_email_from_applies( $settings ) ) {
 		return $value;
 	}
 
-	$settings = npmp_email_get_settings();
-
-	if ( empty( $settings['force_from'] ) ) {
+	if ( empty( $settings['from_all_mail'] ) && empty( $settings['force_from'] ) ) {
 		return $value;
+	}
+
+	// A sender name passed to npmp_send_mail() (a group's, in Pro) wins over
+	// the configured one. The address above still follows the settings.
+	$override = npmp_mail_from_name_override();
+	if ( '' !== $override ) {
+		return $override;
 	}
 
 	$name = trim( wp_strip_all_tags( $settings['from_name'] ) );
@@ -202,7 +206,13 @@ function npmp_email_admin_notices() {
 	}
 
 	echo '<div class="notice notice-warning"><p>';
-	echo esc_html__( 'Nonprofit Manager email is set to SMTP, but the connection details are incomplete. Messages will fall back to wp_mail until you finish configuring the SMTP settings.', 'nonprofit-manager' );
+	printf(
+		/* translators: 1: admin menu name, such as Nonprofit Manager, 2: opening link tag to Email Settings, 3: closing link tag. */
+		esc_html__( '%1$s is set to send email over SMTP, but the host, port, username, or password is missing. Until you fill them in on %2$sEmail Settings%3$s, email goes out through WordPress\'s built-in mailer.', 'nonprofit-manager' ),
+		esc_html( function_exists( 'npmp_label' ) ? npmp_label( 'app_name' ) : 'Nonprofit Manager' ),
+		'<a href="' . esc_url( admin_url( 'admin.php?page=npmp_email_settings' ) ) . '">',
+		'</a>'
+	);
 	echo '</p></div>';
 }
 add_action( 'admin_notices', 'npmp_email_admin_notices' );

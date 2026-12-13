@@ -13,6 +13,30 @@ register_activation_hook( $npmp_main_file, 'npmp_run_plugin_activation_tasks' );
 register_deactivation_hook( $npmp_main_file, 'npmp_clear_newsletter_cron' );
 
 /**
+ * Keep the calendar highlight color an existing site already shows.
+ *
+ * Before 2026.10.11 a calendar with no saved highlight fell back to WordPress
+ * blue #2271b1. The fallback is now the brand teal, so an upgraded site that
+ * never picked a color gets blue saved once and its public calendar doesn't
+ * change. A fresh install keeps the teal. Runs once, from activation (before
+ * activation writes any of the options that mark a configured site) and on
+ * the first load after an update.
+ *
+ * @return void
+ */
+function npmp_maybe_pin_legacy_calendar_accent() {
+	if ( get_option( 'npmp_calendar_accent_checked', false ) ) {
+		return;
+	}
+	if ( npmp_site_was_configured_before() ) {
+		// add_option leaves a color the admin already saved alone.
+		add_option( 'npmp_calendar_accent', '#2271b1' );
+	}
+	update_option( 'npmp_calendar_accent_checked', 1 );
+}
+add_action( 'plugins_loaded', 'npmp_maybe_pin_legacy_calendar_accent', 20 );
+
+/**
  * Perform setup tasks on activation.
  *
  * @param bool $network_wide Network-wide activation on multisite.
@@ -24,11 +48,19 @@ function npmp_run_plugin_activation_tasks( $network_wide = false ) {
 	// First, before the tasks below write the options it checks for: queue
 	// the one-time setup wizard redirect on a fresh install only.
 	npmp_queue_setup_wizard_on_activation( $network_wide );
+	npmp_maybe_pin_legacy_calendar_accent();
+	if ( function_exists( 'npmp_maybe_set_email_wrapper_default' ) ) {
+		npmp_maybe_set_email_wrapper_default();
+	}
+
+	// When the plugin first ran here. add_option so a reactivation keeps the
+	// original date. The review nudge's tenure milestone reads it.
+	add_option( 'npmp_activated_at', time(), '', false );
 
 	npmp_create_members_table();
 	npmp_create_donations_table();
 	npmp_create_contacts_table();
-	npmp_create_newsletter_queue_table();
+	npmp_upgrade_newsletter_queue_table();
 	npmp_create_newsletter_opens_table();
 	npmp_create_newsletter_clicks_table();
 	npmp_create_payment_log_table();
@@ -58,6 +90,9 @@ function npmp_run_plugin_activation_tasks( $network_wide = false ) {
 			}
 			if ( function_exists( 'npmp_register_event_taxonomy' ) ) {
 				npmp_register_event_taxonomy();
+			}
+			if ( function_exists( 'npmp_register_event_tag_taxonomy' ) ) {
+				npmp_register_event_tag_taxonomy();
 			}
 		}
 	}
@@ -410,6 +445,11 @@ function npmp_maybe_migrate_newsletter_queue() {
 		}
 	}
 
+	// A send the upgrade interrupted finishes on the drain.
+	if ( in_array( 'pending', wp_list_pluck( $rows, 'status' ), true ) || in_array( null, wp_list_pluck( $rows, 'status' ), true ) ) {
+		npmp_newsletter_queue_arm();
+	}
+
 	$last_id = (int) $rows[ count( $rows ) - 1 ]->ID;
 	update_option( 'npmp_newsletter_queue_migration_cursor', $last_id );
 
@@ -517,7 +557,27 @@ function npmp_create_contacts_table() {
 }
 
 /**
+ * The newsletter queue table's schema version. Raise it with every change to
+ * npmp_create_newsletter_queue_table(), and teach
+ * npmp_newsletter_queue_schema_complete() the new pieces.
+ *
+ * 2 (the release after 2026.11.26): attempts and retry_at, so a failed send
+ * waits and tries again, and the status_queued index the per-minute drain
+ * reads.
+ */
+const NPMP_NEWSLETTER_QUEUE_DB_VERSION = '2';
+
+/**
  * Create (or update) the newsletter queue table.
+ *
+ * dbDelta() adds what an existing table lacks, so this upgrades a table from
+ * an older release too. It only adds: it never drops a column or touches a
+ * row.
+ *
+ * attempts counts the sends tried for a row, and retry_at (UTC) holds a row
+ * that failed back until its next try. status_queued serves the drain's
+ * query (status = 'pending', ordered by queued_at and id), and its last
+ * column lets MySQL skip rows waiting for a retry without reading them.
  *
  * @return void
  */
@@ -535,8 +595,11 @@ function npmp_create_newsletter_queue_table() {
 		status ENUM('pending','sent','failed') DEFAULT 'pending',
 		queued_at DATETIME,
 		sent_at DATETIME NULL,
+		attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+		retry_at DATETIME NULL,
 		PRIMARY KEY (id),
-		KEY newsletter_status (newsletter_id,status)
+		KEY newsletter_status (newsletter_id,status),
+		KEY status_queued (status,queued_at,id,retry_at)
 	) {$charset};";
 
 	require_once ABSPATH . 'wp-admin/includes/upgrade.php';
@@ -544,24 +607,117 @@ function npmp_create_newsletter_queue_table() {
 }
 
 /**
- * Ensure the newsletter queue table exists on sites that activated the plugin
- * before the send queue moved off the npmp_nl_queue post type and into this
- * dedicated table (activation hooks only run on a fresh activation, not on
- * every already-active install). Belt-and-braces alongside the activation-time
- * creation above, same reasoning as the other npmp_maybe_create_*_table()
- * functions in this file.
+ * Whether the queue table has everything schema version
+ * NPMP_NEWSLETTER_QUEUE_DB_VERSION adds, read from the live table.
+ *
+ * @return bool
+ */
+function npmp_newsletter_queue_schema_complete() {
+	global $wpdb;
+	$table = $wpdb->prefix . 'npmp_newsletter_queue';
+
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Schema check on a fixed table name, the same reads dbDelta() makes.
+	$columns = (array) $wpdb->get_results( "SHOW COLUMNS FROM {$table}" );
+	$indexes = (array) $wpdb->get_results( "SHOW INDEX FROM {$table}" );
+	// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+	return npmp_newsletter_queue_schema_missing( wp_list_pluck( $columns, 'Field' ), wp_list_pluck( $indexes, 'Key_name' ) ) === array();
+}
+
+/**
+ * What the queue table still lacks, by name.
+ *
+ * @param string[] $columns Column names the table has.
+ * @param string[] $indexes Index names the table has.
+ * @return string[] Missing column and index names, empty when it's complete.
+ */
+function npmp_newsletter_queue_schema_missing( $columns, $indexes ) {
+	$have = array_map( 'strtolower', array_merge( (array) $columns, (array) $indexes ) );
+	return array_values( array_diff( array( 'attempts', 'retry_at', 'status_queued' ), $have ) );
+}
+
+/**
+ * Whether the queue table is on the current schema, so the drain may use
+ * attempts and retry_at. Until it is, the drain runs the way 2026.11.26 did.
+ *
+ * @return bool
+ */
+function npmp_newsletter_queue_has_retries() {
+	return NPMP_NEWSLETTER_QUEUE_DB_VERSION === (string) get_option( 'npmp_newsletter_queue_db_version', '' );
+}
+
+/**
+ * Bring the queue table up to the current schema and record the version.
+ *
+ * One request at a time: a second request that arrives while the first one
+ * alters the table skips the upgrade, and its drain runs the old way. If the
+ * database refuses the change (a user without ALTER, say), we record nothing
+ * and wait an hour before we try again, and the queue keeps sending the old
+ * way meanwhile.
+ *
+ * @return bool True when the table is on the current schema.
+ */
+function npmp_upgrade_newsletter_queue_table() {
+	if ( ! npmp_mail_queue_lock( 'newsletter_queue_schema', 600 ) ) {
+		return false;
+	}
+	try {
+		npmp_create_newsletter_queue_table();
+		if ( ! npmp_newsletter_queue_schema_complete() ) {
+			set_transient( 'npmp_newsletter_queue_db_retry_later', 1, HOUR_IN_SECONDS );
+			return false;
+		}
+		update_option( 'npmp_newsletter_queue_db_version', NPMP_NEWSLETTER_QUEUE_DB_VERSION );
+		// The setup wizard reads this flag as a sign of an earlier install.
+		update_option( 'npmp_newsletter_queue_table_created', 1 );
+		delete_transient( 'npmp_newsletter_queue_db_retry_later' );
+		return true;
+	} finally {
+		npmp_mail_queue_unlock( 'newsletter_queue_schema' );
+	}
+}
+
+/**
+ * Create or upgrade the newsletter queue table once after an install or an
+ * update. Activation runs only on a fresh activation, never on an update, so
+ * this is how an existing site gets the new schema.
+ *
+ * Until 2026.11.26 a flag (npmp_newsletter_queue_table_created) ran this
+ * once, so no later change could reach an existing table. The schema version
+ * option decides now.
+ *
+ * We call it from the queue drain (NPMP_Newsletter_Manager::process_queue())
+ * and from an admin's screen load, never from a visitor's page: on a table
+ * with millions of sent rows the new index takes a while to build, and a
+ * visitor's request could time out waiting for it.
+ *
+ * @return bool True when the table is on the current schema.
+ */
+function npmp_maybe_create_newsletter_queue_table() {
+	if ( npmp_newsletter_queue_has_retries() ) {
+		return true;
+	}
+	if ( get_transient( 'npmp_newsletter_queue_db_retry_later' ) ) {
+		return false;
+	}
+	return npmp_upgrade_newsletter_queue_table();
+}
+
+/**
+ * Upgrade the queue table when an admin opens a wp-admin screen, so a site
+ * whose cron rarely runs still gets the new schema. Visitors' forms post to
+ * admin-ajax.php and admin-post.php, which fire admin_init too, so we skip
+ * Ajax and anyone who can't manage options.
  *
  * @return void
  */
-function npmp_maybe_create_newsletter_queue_table() {
-	if ( get_option( 'npmp_newsletter_queue_table_created', false ) ) {
+function npmp_maybe_upgrade_newsletter_queue_in_admin() {
+	if ( wp_doing_ajax() || ! current_user_can( 'manage_options' ) ) {
 		return;
 	}
-
-	npmp_create_newsletter_queue_table();
-	update_option( 'npmp_newsletter_queue_table_created', 1 );
+	npmp_maybe_create_newsletter_queue_table();
 }
-add_action( 'plugins_loaded', 'npmp_maybe_create_newsletter_queue_table', 40 );
+add_action( 'admin_init', 'npmp_maybe_upgrade_newsletter_queue_in_admin' );
 
 /**
  * Create (or update) the newsletter opens table.
@@ -763,8 +919,11 @@ function npmp_initialize_default_newsletter_settings() {
  *
  * Creates a published page containing [npmp_email_unsubscribe] on first
  * activation, then records its ID so CAN-SPAM unsubscribe links resolve out of
- * the box. Skips when an unsubscribe page is already configured and published,
- * and reuses an existing page that already hosts the shortcode.
+ * the box. Skips when an unsubscribe page is already configured and published.
+ * Reuses an existing page only when it is clearly the unsubscribe page (named
+ * for it and holding the form, npmp_form_page_is_clear()). Until the release
+ * 2026.11.21 any page whose text mentioned the shortcode won, notes
+ * pages included.
  *
  * @return void
  */
@@ -780,20 +939,10 @@ function npmp_maybe_create_unsubscribe_page() {
 		return; // Already set up.
 	}
 
-	// Reuse a published page that already hosts the shortcode, if one exists.
-	$found = get_posts(
-		array(
-			'post_type'      => 'page',
-			'post_status'    => 'publish',
-			'posts_per_page' => 1,
-			'fields'         => 'ids',
-			'no_found_rows'  => true,
-			's'              => '[npmp_email_unsubscribe]',
-		)
-	);
+	$found = function_exists( 'npmp_form_page_find' ) ? npmp_form_page_find( 'unsubscribe' ) : 0;
 
-	if ( ! empty( $found ) ) {
-		$page_id = (int) $found[0];
+	if ( $found ) {
+		$page_id = (int) $found;
 	} else {
 		$page_id = wp_insert_post(
 			array(
@@ -832,17 +981,213 @@ function npmp_newsletters_enabled() {
 }
 
 /**
- * Schedule the newsletter processing cron (if enabled).
+ * Whether the email jobs need the watch: the newsletters module is on. The
+ * scheduled-email sweep loads only with that module, and the queue drain
+ * also needs members (npmp_newsletters_enabled()).
+ *
+ * @return bool
+ */
+function npmp_email_cron_watch_wanted() {
+	$features = get_option( 'npmp_enabled_features', array( 'newsletters' => false ) );
+	return is_array( $features ) && ! empty( $features['newsletters'] );
+}
+
+/**
+ * Keep the email watch on its 5-minute schedule.
+ *
+ * Through 2026.11.31 the queue drain and the scheduled-email sweep sat on the
+ * per-minute schedule forever, 2,880 runs a day with nothing to send on most
+ * of them. When two cron runs overlap (a system cron plus page loads, or a run
+ * that outlives WordPress's 60-second lock), the slower run writes the same
+ * event list the faster one just saved, MySQL changes no row, and WordPress
+ * logs "Cron reschedule event error ... could_not_set". No email goes missing,
+ * but site owners see the line. Now each job runs only while it has work:
+ * we arm it where the work starts (npmp_newsletter_queue_arm(),
+ * npmp_scheduled_emails_arm_sweep()), it clears itself on its first idle run,
+ * and this watch looks every 5 minutes for work any other path left waiting.
+ *
+ * Hooked to init as well as activation, because neither of those alone puts
+ * the email jobs on a schedule. A new install has no npmp_enabled_features
+ * row, so the first save of the Features screen, and the setup wizard, reach
+ * update_option() while the option is still missing. WordPress then writes it
+ * with add_option() and fires add_option_npmp_enabled_features, never the
+ * update_option_ hook npmp_handle_feature_toggle() listens on. Newsletters
+ * came on and the queue drain was never scheduled, so every newsletter queued
+ * and none sent: the Scheduled Emails tab read "Sent to 2 members" while
+ * nothing reached the mail server (plord12 on wordpress.org, 2026-11-19).
+ * The init check costs one wp_next_scheduled() read per request and no query.
+ * wp-cron.php fires init too, so a site that runs cron from a system job and
+ * never serves a page still gets the watch.
  *
  * @return void
  */
 function npmp_schedule_newsletter_cron() {
-	if ( ! npmp_newsletters_enabled() ) {
+	if ( ! npmp_email_cron_watch_wanted() ) {
 		return;
 	}
 
-	if ( ! wp_next_scheduled( 'npmp_process_queued_newsletters' ) ) {
-		wp_schedule_event( time(), 'every_minute', 'npmp_process_queued_newsletters' );
+	if ( ! wp_next_scheduled( 'npmp_email_cron_watch' ) ) {
+		wp_schedule_event( time(), 'npmp_five_minutes', 'npmp_email_cron_watch' );
+	}
+}
+add_action( 'init', 'npmp_schedule_newsletter_cron' );
+
+/**
+ * The watch: run or arm each email job that has work waiting. Same tests the
+ * jobs use to clear themselves, so the two can never disagree.
+ *
+ * wp-cron.php reads the list of due events once, before it runs any of them,
+ * so a job armed here runs on the next cron pass, not this one. On a site
+ * whose cron runs every 15 minutes that next pass is 15 minutes away, where
+ * a job armed forever would have run in this pass. So when work is due now
+ * and its job wasn't armed before we looked (an armed job runs on its own),
+ * we run that job here, once: the sweep first, since it can queue a
+ * newsletter, then one drain batch (npmp_newsletter_queue_drain_now()).
+ * Anything left gets its job armed.
+ *
+ * @return void
+ */
+function npmp_email_cron_arm_if_needed() {
+	if ( ! npmp_email_cron_watch_wanted() ) {
+		wp_clear_scheduled_hook( 'npmp_email_cron_watch' );
+		return;
+	}
+	$sweep_armed = (bool) wp_next_scheduled( 'npmp_scheduled_emails_sweep' );
+	$drain_armed = (bool) wp_next_scheduled( 'npmp_process_queued_newsletters' );
+
+	if ( function_exists( 'npmp_scheduled_emails_work_waits' ) ) {
+		if ( ! $sweep_armed && npmp_scheduled_emails_due_now() ) {
+			npmp_scheduled_emails_sweep();
+		}
+		if ( npmp_scheduled_emails_work_waits() ) {
+			npmp_scheduled_emails_arm_sweep();
+		}
+	}
+
+	if ( npmp_newsletter_queue_work_waits() ) {
+		npmp_newsletter_queue_drain_now( $drain_armed );
+		if ( npmp_newsletter_queue_work_waits() ) {
+			npmp_newsletter_queue_arm();
+		}
+	}
+}
+add_action( 'npmp_email_cron_watch', 'npmp_email_cron_arm_if_needed' );
+
+/**
+ * Whether the newsletter queue has a reader still to mail: any pending row,
+ * a row waiting for its next try included.
+ *
+ * @return bool
+ */
+function npmp_newsletter_queue_work_waits() {
+	global $wpdb;
+	$table = $wpdb->prefix . 'npmp_newsletter_queue';
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Dedicated queue table, fixed name, read fresh for the cron decision.
+	return null !== $wpdb->get_var( "SELECT id FROM {$table} WHERE status = 'pending' LIMIT 1" );
+}
+
+/**
+ * Mail one drain batch in this cron pass, through process_queue() and its
+ * lock, when readers wait and the drain wasn't armed when the caller started
+ * (an armed drain runs on its own). The watch and the sweep call this, since
+ * a drain they arm would wait for the next pass. The spacing between batches
+ * is enforced inside process_queue()'s lock. The check here only saves a lock
+ * round trip, and afterwards we put the drain no sooner than a minute after
+ * the last batch.
+ *
+ * @param bool $was_armed Whether the drain was armed when the caller started.
+ * @return void
+ */
+function npmp_newsletter_queue_drain_now( $was_armed ) {
+	if ( $was_armed || ! npmp_newsletters_enabled() || ! class_exists( 'NPMP_Newsletter_Manager' ) ) {
+		return;
+	}
+	if ( time() < npmp_newsletter_queue_earliest_batch() || ! npmp_newsletter_queue_work_waits() ) {
+		return;
+	}
+	NPMP_Newsletter_Manager::process_queue();
+	// queue_newsletter() may have armed the drain for now, before our batch,
+	// and a site can carry more than one drain event. Clear every one that
+	// would run before the next batch may start, then arm once.
+	$earliest = npmp_newsletter_queue_earliest_batch();
+	for ( $i = 0; $i < 20; $i++ ) {
+		$next = wp_next_scheduled( 'npmp_process_queued_newsletters' );
+		if ( ! $next || $next >= $earliest ) {
+			break;
+		}
+		wp_unschedule_event( $next, 'npmp_process_queued_newsletters' );
+	}
+	if ( npmp_newsletter_queue_work_waits() ) {
+		npmp_newsletter_queue_arm();
+	}
+}
+
+/**
+ * When the last drain batch started (option npmp_newsletter_queue_last_batch,
+ * written by the drain inside its lock before it mails). Read past this
+ * request's option cache: another cron runner may have written it since this
+ * request first read it, and a stale copy let two batches go out in the same
+ * second (review of PR 113).
+ *
+ * A stamp ahead of the clock (the server's time moved back) counts as now,
+ * so the queue waits one spacing and never until that future time.
+ *
+ * @return int Unix time, 0 when no batch has run.
+ */
+function npmp_newsletter_queue_last_batch() {
+	$name = 'npmp_newsletter_queue_last_batch';
+	wp_cache_delete( $name, 'options' );
+	$missing = wp_cache_get( 'notoptions', 'options' );
+	if ( is_array( $missing ) && isset( $missing[ $name ] ) ) {
+		unset( $missing[ $name ] );
+		wp_cache_set( 'notoptions', $missing, 'options' );
+	}
+	return min( (int) get_option( $name, 0 ), time() );
+}
+
+/**
+ * The time to arm the drain for: a minute after the last batch began. The
+ * rate limit is rows per batch, and through 2026.11.31 the drain sat on its
+ * per-minute schedule, so batches came about a minute apart.
+ *
+ * @return int Unix time.
+ */
+function npmp_newsletter_queue_earliest_batch() {
+	return npmp_newsletter_queue_last_batch() + 60;
+}
+
+/**
+ * Put the queue drain on the per-minute schedule, while newsletters are on,
+ * no sooner than a minute after the last batch.
+ *
+ * A writer in a request that read the cron list while the drain was armed
+ * can miss a drain that cleared itself after that read: wp_next_scheduled()
+ * answers from the request's copy, says armed, and we arm nothing. The watch
+ * finds the row within 5 minutes and runs or arms the drain.
+ *
+ * @return void
+ */
+function npmp_newsletter_queue_arm() {
+	if ( npmp_newsletters_enabled() && ! wp_next_scheduled( 'npmp_process_queued_newsletters' ) ) {
+		wp_schedule_event( max( time(), npmp_newsletter_queue_earliest_batch() ), 'every_minute', 'npmp_process_queued_newsletters' );
+	}
+}
+
+/**
+ * End of a drain run: clear the per-minute drain once the queue is empty.
+ * We look again after the clear, so a newsletter queued in between (its
+ * writer saw the drain still armed and armed nothing) gets the drain back
+ * right away instead of waiting for the watch.
+ *
+ * @return void
+ */
+function npmp_newsletter_queue_disarm_if_idle() {
+	if ( npmp_newsletter_queue_work_waits() ) {
+		return;
+	}
+	wp_clear_scheduled_hook( 'npmp_process_queued_newsletters' );
+	if ( npmp_newsletter_queue_work_waits() ) {
+		npmp_newsletter_queue_arm();
 	}
 }
 
@@ -852,9 +1197,11 @@ function npmp_schedule_newsletter_cron() {
  * @return void
  */
 function npmp_clear_newsletter_cron() {
+	wp_clear_scheduled_hook( 'npmp_email_cron_watch' );
 	wp_clear_scheduled_hook( 'npmp_process_queued_newsletters' );
 	wp_clear_scheduled_hook( 'npmp_send_weekly_digest' );
 	wp_clear_scheduled_hook( 'npmp_process_digest_queue' );
+	wp_clear_scheduled_hook( 'npmp_scheduled_emails_sweep' );
 	// Pending async notification blasts carry per-post args, so clear every
 	// instance regardless of args.
 	if ( function_exists( 'wp_unschedule_hook' ) ) {
@@ -877,6 +1224,15 @@ function npmp_handle_feature_toggle( $old_value, $value ) {
 
 	if ( $new_enabled && ! $old_enabled ) {
 		npmp_schedule_newsletter_cron();
+		// Readers queued while newsletters were off start going out on the
+		// next cron pass. Arm only: running the sweep or a drain batch here
+		// would mail for up to 240 seconds inside the admin's settings save.
+		if ( npmp_newsletter_queue_work_waits() ) {
+			npmp_newsletter_queue_arm();
+		}
+		if ( function_exists( 'npmp_scheduled_emails_work_waits' ) && npmp_scheduled_emails_work_waits() ) {
+			npmp_scheduled_emails_arm_sweep();
+		}
 	} elseif ( ! $new_enabled && $old_enabled ) {
 		npmp_clear_newsletter_cron();
 	}
@@ -890,6 +1246,9 @@ function npmp_handle_feature_toggle( $old_value, $value ) {
 			}
 			if ( function_exists( 'npmp_register_event_taxonomy' ) ) {
 				npmp_register_event_taxonomy();
+			}
+			if ( function_exists( 'npmp_register_event_tag_taxonomy' ) ) {
+				npmp_register_event_tag_taxonomy();
 			}
 		}
 		flush_rewrite_rules();
@@ -912,15 +1271,20 @@ function npmp_register_newsletter_cron_handler() {
 add_action( 'plugins_loaded', 'npmp_register_newsletter_cron_handler' );
 
 /**
- * Add a 60-second cron interval for queue processing.
+ * Add a 60-second cron interval for the email jobs while they have work, and
+ * a 5-minute one for the watch that arms them.
  *
  * @param array $schedules Existing schedules.
  * @return array
  */
 function npmp_register_minutely_schedule( $schedules ) {
-	$schedules['every_minute'] = array(
+	$schedules['every_minute']      = array(
 		'interval' => 60,
 		'display'  => __( 'Every Minute', 'nonprofit-manager' ),
+	);
+	$schedules['npmp_five_minutes'] = array(
+		'interval' => 300,
+		'display'  => __( 'Every 5 Minutes', 'nonprofit-manager' ),
 	);
 	return $schedules;
 }
